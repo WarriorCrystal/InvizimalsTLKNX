@@ -18,7 +18,7 @@ The approach is the same as in [ABGoNX](https://github.com/WarriorCrystal/ABGoNX
 | Inside PSARCs | `.bli/.blh` (texture blocks + headers), `.pak/.pac`, `.ldf` (localized text, 17 languages), `.r24` (raw 24-bit splash screens), `.SGT` (UI/timelines), `.EMIT` (particles), `.bnk/.bus/.gmx` (audio banks: Sony Scream) | Formats to document |
 | `STREAMS/*.XVAG` (9706) | Sony XVAG audio (music stems, ambience, dialogue in 13 languages) | vgmstream decodes XVAG |
 | `STREAMS/*.mid` (67) | MIDI: Scream's interactive music drives the XVAG stems | |
-| `MOVIES/*.AVI` (13) | DivX (DX50, 1280x720) + PCM audio | Plays with libavcodec |
+| `MOVIES/*.AVI` (13) | MPEG-4 (DX50, 1280x720, 30 fps) + 16 MP3 tracks, one a language | Play with libavcodec |
 
 ## Plan
 
@@ -51,7 +51,7 @@ Runtime switches used by `run.sh`:
 | `GCM_SEMA_ACQUIRE=1` `GCM_SEMA_ACQUIRE_MS=40` | GPU semaphore waits block (bounded); labels nobody writes stop blocking after three timeouts, live ones are waited for up to `GCM_SEMA_LIVE_MS`. The level's SPU-built batches wait on labels 0x540-0x570 |
 | `FS_ALIAS=DIALOG/EN/=DIALOG/UK/` | The game asks for English dialogue in `STREAMS/DIALOG/EN/`; this European disc has it in `DIALOG/UK/`. Substring rewrite of guest paths, `from=to;from=to`. Write it without a leading `/` from Git Bash (MSYS turns `/x` into a Windows path) |
 | `PS3_PRIO_START_NAMES=_cellsurMixer` | A new thread with that name runs until it first blocks before its creator goes on (as lv2 priorities would). The movie player reads the SurMixer's event-queue key right after creating it; without this it read 0 and the mixer was never notified |
-| `FMV=1` (run.sh) | Let the game find its movies. Video decodes (DivX through FFmpeg, cellVpost converts to RGBA), MP3 audio decodes, but the game's libmixer never feeds the movie's audio port, so the A/V clock never starts and the movie stalls on a black screen with Skip. Off: the movie is not found and the game goes straight on |
+| `PS3_USRDIR_BASE=<PS3_GAME folder>` | Lets the game find its movies (raw sys_fs opens); set by run.sh unless `FMV=0`, by the players' version and on the Switch. A movie the game cannot open is skipped |
 | `ZOCC_SKIP=1` | Skip the level's depth-only occluder quads (they blanked whole regions of the Central Temple) |
 | ~~`DS_CLEAR_PER_FRAME=1`~~ | No longer used: the per-present depth reset landed mid-scene about once a second and caused the in-game flash |
 | `SPURS_IDLE_PROBE=0` | SPURS admits workloads like the real kernel (ready count kept), so the SCREAM audio mixer workload gets an SPU; the level intro then advances |
@@ -63,7 +63,7 @@ Runtime switches used by `run.sh`:
 
 Local changes to ps3recomp are in `patches/ps3recomp.diff`. Lifted firmware (from Sony's PUP) must never be distributed.
 
-Open: FMV audio clock (libmixer never consumes the movie's PCM), performance, Switch build.
+Open: a run through the whole game; the cause of the console freezes.
 
 ### Audio note
 
@@ -634,6 +634,19 @@ Emulator self-test: all six scenes finish, saves unchanged, speeds about as with
 ### The self-tuning no longer leaves depth first off (2026-12-26, update 29)
 
 Update 28's jungle ran at 28-31 ms of graphics time a frame although the copies were gone: the scenery was drawn without its depth pass, which is worth 5.3 ms there. `df_frame` timed two settings (depth first, tailored shaders) in turn with one shared wait. A trial cut short by a loading screen passed the turn on, the other setting's result then held both for 600 frames, and depth first was only decided near the end of the scene (update 25 had been lucky). Now each has its own due time (`s_df_due`), a cut-off trial comes again after 30 frames, the console starts with depth first on (`DF_FIRST`), and a trial ends after 16 frames if all four groups agree by more than 1 ms instead of always taking 48, half of them the slow way. `DEPTH_FIRST_LIE=<ms>` tests it: right in both directions on the PC. The emulator's graphics timer always reads 0, so the gain only shows on the console.
+
+### Movies (2026-12-27)
+
+All 13 play, with sound: PC and Switch (the latter only in the emulator so far). They are MPEG-4 (DX50, 1280x720, 30 fps) with 16 MP3 tracks, one a language. What was wrong:
+
+- **The clock never started**: only the first sound unit carries a time stamp (the others say FFFFFFFF:FFFFFFFF), and those were handed on as they came. `cellAdec` now counts on from the samples.
+- **Lost sound**: its queue held 16 blocks and dropped the oldest. **A deadlock**: `cellVdec` answered BUSY to a player that then waited for a picture; it now waits a moment for room.
+- **Grey blacks**: `cellVpost` had the two quantisation ranges the wrong way round (0 is full, 1 is 16-235).
+- **PC: every second block of sound missing** (8 of 15 arrived). The device asks every 10 ms, for one or two blocks; two mixed back to back told libmixer the same read index twice, and it wrote both to one place. The PC's mixer now keeps blocks 4.8 ms apart. The game's own sound counts for itself and never minded.
+- **Switch: the movie never opened its decoder**: libmixer's heap (0x50000000) was never mapped, there is no commit on a fault. `yz_heap_alloc` commits what it hands out.
+- **Switch: a core lost to waiting**: the player's display thread spins until a picture is due. `port/story_movie_wait.cpp` lets it sleep 1 ms a round (`MOVIE_SPIN=1`: as before): 100 % -> 4 % of a core.
+- **FFmpeg on the Switch**: `port/switch/ffmpeg.sh` builds just the MPEG-4 and MP3 decoders as static libraries (LGPL). The colour conversion has a NEON version, 9 -> 3 ms a picture in the emulator; decoding takes 3 ms there. The log has a line with both every 300 pictures.
+- **Checked**: the recorded sound against the file's (correlation 0.99 to 1.00, constant offset), pictures against the sound (within 0.08 s in 9 samples on the PC, not counting the device's buffer), the whole opening movie and on into the level, and Skip.
 
 ### The console freezes in Story too (2026-12-27, update 41)
 

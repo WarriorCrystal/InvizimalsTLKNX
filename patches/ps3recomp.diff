@@ -1,3 +1,27 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index f0a6fcb..9b1cee8 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -252,8 +252,17 @@ if(PS3RECOMP_FFMPEG_RUNTIME)
+     endif()
+     target_include_directories(ps3recomp_runtime PRIVATE "${PS3RECOMP_FFMPEG_INCLUDE_DIR}")
+     target_compile_definitions(ps3recomp_runtime PRIVATE PS3RECOMP_FFMPEG_RUNTIME)
+-    target_link_libraries(ps3recomp_runtime PUBLIC ${CMAKE_DL_LIBS})
+-    message(STATUS "  FFmpeg:       run-time loaded (headers in ${PS3RECOMP_FFMPEG_INCLUDE_DIR})")
++    # A console has no shared libraries: -DPS3RECOMP_FFMPEG_STATIC_DIR=<dir with
++    # libavcodec.a and libavutil.a> links them in instead.
++    if(PS3RECOMP_FFMPEG_STATIC_DIR)
++        target_compile_definitions(ps3recomp_runtime PRIVATE PS3RECOMP_FFMPEG_STATIC)
++        target_link_libraries(ps3recomp_runtime PUBLIC "${PS3RECOMP_FFMPEG_STATIC_DIR}/libavcodec.a"
++            "${PS3RECOMP_FFMPEG_STATIC_DIR}/libavutil.a" m)
++        message(STATUS "  FFmpeg:       linked in from ${PS3RECOMP_FFMPEG_STATIC_DIR}")
++    else()
++        target_link_libraries(ps3recomp_runtime PUBLIC ${CMAKE_DL_LIBS})
++        message(STATUS "  FFmpeg:       run-time loaded (headers in ${PS3RECOMP_FFMPEG_INCLUDE_DIR})")
++    endif()
+ endif()
+ 
+ # Native on-screen keyboard hosts for cellOskDialog (libs/misc/osk_native.h).
 diff --git a/libs/audio/audio_pace.h b/libs/audio/audio_pace.h
 index 73ca347..5451165 100644
 --- a/libs/audio/audio_pace.h
@@ -23,7 +47,7 @@ index 73ca347..5451165 100644
  typedef enum audio_pace_action {
      AUDIO_PACE_ACTION_MIX,   /* mix one block now */
 diff --git a/libs/audio/cellAudio.c b/libs/audio/cellAudio.c
-index a21adb8..caf6bfb 100644
+index a21adb8..3363e29 100644
 --- a/libs/audio/cellAudio.c
 +++ b/libs/audio/cellAudio.c
 @@ -14,6 +14,10 @@
@@ -166,7 +190,40 @@ index a21adb8..caf6bfb 100644
          if (qid)
              sys_event_queue_push_by_id(qid, s_notify_queues[i].key,
                                         0 /*CELL_AUDIO_EVENT_MIX*/, 0, 0);
-@@ -646,6 +698,7 @@ static unsigned __stdcall audio_mix_thread_func(void* arg)
+@@ -623,9 +675,32 @@ static unsigned __stdcall audio_mix_thread_func(void* arg)
+      * With no device, pace on the performance counter instead. */
+     LARGE_INTEGER qf, q0; QueryPerformanceFrequency(&qf); QueryPerformanceCounter(&q0);
+     unsigned long long blocks = 0;
++    /* The device asks every 10 ms, for one or two blocks. Two mixed back to
++     * back tell a mixer that follows the read index (libmixer) the same place
++     * twice, and every other block it makes is lost: keep them apart. */
++#ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
++#define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
++#endif
++    const long long apart = qf.QuadPart * 48 / 10000;     /* 4.8 of the 5.33 ms: room to catch up */
++    long long last = q0.QuadPart - apart;
++    HANDLE pace = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
++    if (!pace) pace = CreateWaitableTimerExW(NULL, NULL, 0, TIMER_ALL_ACCESS);
+     while (s_mix_thread_running) {
+         const int room = audio_backend_room();
+         if (room >= 0 && room < CELL_AUDIO_BLOCK_SAMPLES) { audio_backend_wait(); continue; }
++#if AUDIO_BACKEND_WASAPI
++        if (room >= 0 && (UINT32)room + CELL_AUDIO_BLOCK_SAMPLES < s_wasapi_buf_frames) {   /* not about to run dry */
++            LARGE_INTEGER now; QueryPerformanceCounter(&now);
++            const long long left = last + apart - now.QuadPart;
++            if (left > 0) {
++                LARGE_INTEGER due; due.QuadPart = -(left * 10000000 / qf.QuadPart) - 1;
++                if (pace && SetWaitableTimer(pace, &due, 0, NULL, NULL, FALSE)) WaitForSingleObject(pace, 20);
++                else Sleep(1);
++                continue;
++            }
++        }
++#endif
++        { LARGE_INTEGER now; QueryPerformanceCounter(&now); last = now.QuadPart; }
+ #if AUDIO_BACKEND_WASAPI
+         /* Device queue under half a block: it is about to play silence (an
+          * audible click/stutter). AUDIO_RATE reports how often. */
+@@ -646,6 +721,7 @@ static unsigned __stdcall audio_mix_thread_func(void* arg)
          blocks++;
          /* Mix and submit one block */
          audio_mix_one_block();
@@ -174,7 +231,15 @@ index a21adb8..caf6bfb 100644
          /* AUDIO_PEAK=1: report the mixed block's peak amplitude periodically so
           * "is any port producing sound" is answerable (LBP Bink movie audio). */
          { static int _ap = -1; if (_ap < 0) _ap = getenv("AUDIO_PEAK") ? 1 : 0;
-@@ -683,6 +736,9 @@ static unsigned __stdcall audio_mix_thread_func(void* arg)
+@@ -676,6 +752,7 @@ static unsigned __stdcall audio_mix_thread_func(void* arg)
+         audio_notify_event_queues();
+     }
+ 
++    if (pace) CloseHandle(pace);
+     printf("[cellAudio] Mixing thread stopped\n");
+     return 0;
+ }
+@@ -683,6 +760,9 @@ static unsigned __stdcall audio_mix_thread_func(void* arg)
  static void* audio_mix_thread_func(void* arg)
  {
      (void)arg;
@@ -184,7 +249,7 @@ index a21adb8..caf6bfb 100644
      printf("[cellAudio] Mixing thread started\n");
  
      /* One block per guest audio period on the monotonic clock, the device's
-@@ -700,6 +756,7 @@ static void* audio_mix_thread_func(void* arg)
+@@ -700,6 +780,7 @@ static void* audio_mix_thread_func(void* arg)
      audio_pace_init(&pacer, now_ns);
  
      unsigned long blocks = 0; float peak = 0.0f;
@@ -192,7 +257,7 @@ index a21adb8..caf6bfb 100644
      while (s_mix_thread_running) {
          clock_gettime(CLOCK_MONOTONIC, &clock);
          now_ns = (uint64_t)clock.tv_sec * ns_per_second + (uint64_t)clock.tv_nsec;
-@@ -712,6 +769,22 @@ static void* audio_mix_thread_func(void* arg)
+@@ -712,6 +793,22 @@ static void* audio_mix_thread_func(void* arg)
  
          const audio_pace_decision dec = audio_pace_decide(&pacer, now_ns, queued_blocks, has_device != 0);
  
@@ -215,7 +280,7 @@ index a21adb8..caf6bfb 100644
          if (dec.action == AUDIO_PACE_ACTION_SLEEP) {
  #if defined(__linux__)
              const struct timespec deadline = { (time_t)(dec.deadline_ns / ns_per_second),
-@@ -729,10 +802,52 @@ static void* audio_mix_thread_func(void* arg)
+@@ -729,10 +826,52 @@ static void* audio_mix_thread_func(void* arg)
          }
          if (dec.action == AUDIO_PACE_ACTION_SKIP) continue;   /* the queue is at HI */
  
@@ -270,10 +335,45 @@ index a21adb8..caf6bfb 100644
          { static int pk_on = -1; if (pk_on < 0) pk_on = getenv("AUDIO_PEAK") ? 1 : 0;
            if (pk_on) {
 diff --git a/libs/codec/cellAdec.c b/libs/codec/cellAdec.c
-index c32d767..1a9b1ad 100644
+index c32d767..a799dfb 100644
 --- a/libs/codec/cellAdec.c
 +++ b/libs/codec/cellAdec.c
-@@ -87,8 +87,16 @@ typedef struct {
+@@ -21,6 +21,21 @@
+ #include "ps3emu/log_first.h"
+ #include "ffmpeg_runtime.h"   /* PS3FFmpeg; empty without PS3RECOMP_FFMPEG_RUNTIME */
+ 
++/* DecodeAu and GetPcm come from two guest threads in a movie player. Held only
++ * around the queue, never across a callback. */
++#ifdef _WIN32
++#define WIN32_LEAN_AND_MEAN
++#include <windows.h>
++static SRWLOCK s_adec_lock = SRWLOCK_INIT;
++#define ADEC_LOCK()   AcquireSRWLockExclusive(&s_adec_lock)
++#define ADEC_UNLOCK() ReleaseSRWLockExclusive(&s_adec_lock)
++#else
++#include <pthread.h>
++static pthread_mutex_t s_adec_lock = PTHREAD_MUTEX_INITIALIZER;
++#define ADEC_LOCK()   pthread_mutex_lock(&s_adec_lock)
++#define ADEC_UNLOCK() pthread_mutex_unlock(&s_adec_lock)
++#endif
++
+ /* CellAdecPcmItem as the guest reads it, from RPCS3 Modules/cellAdec.h:339.
+  * ps1_netemu copies the whole thing out with six 8-byte loads from offsets
+  * 0x00..0x28 (at 0x000ED964), and that copy is what confirms these offsets
+@@ -78,6 +93,12 @@
+  * Internal state
+  * -----------------------------------------------------------------------*/
+ #define MAX_ADEC 4
++/* Blocks a decoder keeps for the title. DecodeAu reports its AU done at once,
++ * so a movie player's demuxer runs ahead of the sound by all the video it can
++ * hold (74 AUs in Invizimals). BUSY is no way out of a full queue: that player
++ * offers the AU again only when its demuxer brings another, which it cannot
++ * while no AU is given back. */
++#define ADEC_QUEUE 1024
+ 
+ typedef struct {
+     int in_use;
+@@ -87,9 +108,19 @@ typedef struct {
      int seqStarted;
      u32 itemEa;         /* guest EA of the 0x30-byte CellAdecPcmItem */
      u32 pcmEa;          /* guest EA of the PCM buffer it points at    */
@@ -286,13 +386,16 @@ index c32d767..1a9b1ad 100644
 +     * player: 74 AUs in, 8 blocks out), and with one slot every unread block
 +     * was overwritten; the PCMOUT count and the blocks then disagreed and the
 +     * player's audio clock never started. */
-+    struct AdecPcmQ { u8* pcm; u32 bytes, au_addr, au_size, au_w[4]; } q[16];
++    struct AdecPcmQ { u8* pcm; u32 bytes, au_addr, au_size, au_w[4]; } q[ADEC_QUEUE];
 +    u32 q_head, q_n;
 +    int front_ready;    /* the front block is in pcmEa / itemEa already */
      u32 auCount;        /* total AUs decoded */
++    u64 nextPts;        /* the time stamp of an AU that carries none (90 kHz) */
++    u8* dec;            /* host block one AU is decoded into */
      void* ff;           /* AdecFf: the libavcodec decoder, or NULL */
      u8* au;             /* host copy of the AU being decoded */
-@@ -144,10 +152,14 @@ static void adec_ff_close(void* p)
+     u32 auCap;
+@@ -144,10 +175,14 @@ static void adec_ff_close(void* p)
  
  static void* adec_ff_open(u32 codec_type)
  {
@@ -309,7 +412,21 @@ index c32d767..1a9b1ad 100644
      if (!codec) {
          printf("[cellAdec] libavcodec has no AC3 decoder; silence\n");
          return NULL;
-@@ -212,7 +224,7 @@ static u32 adec_ff_decode(void* p, const u8* au, u32 size, u32 dst, u32* channel
+@@ -188,10 +223,10 @@ static float adec_ff_sample(const AVFrame* f, int ch, int c, int s)
+     }
+ }
+ 
+-/* Decode one AU and store its PCM at guest dst as interleaved big-endian
+- * float, frame after frame. Returns the bytes stored (0: nothing came out);
++/* Decode one AU and store its PCM as interleaved big-endian
++ * float, frame after frame, at host dst. Returns the bytes stored (0: nothing came out);
+  * *channels gets the last frame's channel count. */
+-static u32 adec_ff_decode(void* p, const u8* au, u32 size, u32 dst, u32* channels)
++static u32 adec_ff_decode(void* p, const u8* au, u32 size, u8* dst, u32* channels, u32* rate)
+ {
+     AdecFf* d = (AdecFf*)p;
+     const PS3FFmpeg* ff = d->ff;
+@@ -212,7 +247,7 @@ static u32 adec_ff_decode(void* p, const u8* au, u32 size, u32 dst, u32* channel
      if (r < 0) {
          static int _n = 0;
          if (PS3_LOG_FIRST(_n, 8))
@@ -318,8 +435,12 @@ index c32d767..1a9b1ad 100644
      }
      for (;;) {
          AVFrame* f = d->frame;
-@@ -239,7 +251,7 @@ static u32 adec_ff_decode(void* p, const u8* au, u32 size, u32 dst, u32* channel
-         vm_memcpy_to(dst + out, d->pcm, bytes);
+@@ -236,13 +271,14 @@ static u32 adec_ff_decode(void* p, const u8* au, u32 size, u32 dst, u32* channel
+                 memcpy(&w, &v, 4);
+                 d->pcm[i++] = (w >> 24) | ((w >> 8) & 0xFF00u) | ((w << 8) & 0xFF0000u) | (w << 24);
+             }
+-        vm_memcpy_to(dst + out, d->pcm, bytes);
++        memcpy(dst + out, d->pcm, bytes);
          { static int _n = 0;
            if (PS3_LOG_FIRST(_n, 1))
 -              printf("[cellAdec] AC3 through libavcodec: %d samples x %d ch at %d Hz, %u bytes an AU\n",
@@ -327,36 +448,74 @@ index c32d767..1a9b1ad 100644
                       ns, ch, f->sample_rate, bytes); }
          out += bytes;
          *channels = (u32)ch;
-@@ -355,6 +367,12 @@ s32 cellAdecOpen(const CellAdecType* type, const CellAdecResource* res,
++        *rate = (u32)f->sample_rate;
+         ff->av_frame_unref(f);
+     }
+     return out;
+@@ -253,7 +289,7 @@ static u32 adec_ff_decode(void* p, const u8* au, u32 size, u32 dst, u32* channel
+ static void* adec_ff_open(u32 codec_type) { (void)codec_type; return NULL; }
+ static void  adec_ff_close(void* p) { (void)p; }
+ static void  adec_ff_flush(void* p) { (void)p; }
+-static u32   adec_ff_decode(void* p, const u8* au, u32 size, u32 dst, u32* channels)
++static u32   adec_ff_decode(void* p, const u8* au, u32 size, u8* dst, u32* channels, u32* rate)
+ { (void)p; (void)au; (void)size; (void)dst; (void)channels; return 0; }
+ 
+ #endif /* PS3RECOMP_FFMPEG_RUNTIME */
+@@ -355,6 +391,12 @@ s32 cellAdecOpen(const CellAdecType* type, const CellAdecResource* res,
      return (s32)CELL_ADEC_ERROR_BUSY;
  }
  
 +static void adec_q_clear(AdecSlot* a)
 +{
-+    for (u32 i = 0; i < 16; i++) { free(a->q[i].pcm); a->q[i].pcm = NULL; }
++    for (u32 i = 0; i < ADEC_QUEUE; i++) { free(a->q[i].pcm); a->q[i].pcm = NULL; }
 +    a->q_head = a->q_n = 0; a->hasPcm = 0; a->front_ready = 0;
 +}
 +
  s32 cellAdecClose(CellAdecHandle handle)
  {
      printf("[cellAdec] Close(handle=%u)\n", handle);
-@@ -363,6 +381,7 @@ s32 cellAdecClose(CellAdecHandle handle)
+@@ -363,6 +405,11 @@ s32 cellAdecClose(CellAdecHandle handle)
          return (s32)CELL_ADEC_ERROR_ARG;
  
      adec_ff_close(s_adec[handle].ff);
++    ADEC_LOCK();
 +    adec_q_clear(&s_adec[handle]);
++    ADEC_UNLOCK();
++    free(s_adec[handle].dec);
++    s_adec[handle].dec = NULL;
      free(s_adec[handle].au);
      s_adec[handle].ff = NULL;
      s_adec[handle].au = NULL;
-@@ -381,6 +400,7 @@ s32 cellAdecStartSeq(CellAdecHandle handle, void* param)
+@@ -381,6 +428,10 @@ s32 cellAdecStartSeq(CellAdecHandle handle, void* param)
  
      s_adec[handle].seqStarted = 1;
      adec_ff_flush(s_adec[handle].ff);   /* a new sequence starts clean */
++    ADEC_LOCK();
 +    adec_q_clear(&s_adec[handle]);
++    s_adec[handle].nextPts = 0;
++    ADEC_UNLOCK();
      return CELL_OK;
  }
  
-@@ -434,7 +454,7 @@ s32 cellAdecDecodeAu(CellAdecHandle handle, const CellAdecAuInfo* auInfo)
+@@ -421,20 +472,22 @@ s32 cellAdecDecodeAu(CellAdecHandle handle, const CellAdecAuInfo* auInfo)
+         return (s32)CELL_ADEC_ERROR_ARG;
+ 
+     AdecSlot* a = &s_adec[handle];
++
+     const u32 au = GUEST_EA(auInfo);
+     const u32 au_addr = vm_read32(au + (u32)offsetof(CellAdecAuInfo, startAddr));
+     const u32 au_size = vm_read32(au + (u32)offsetof(CellAdecAuInfo, size));
+     /* The AU info, read before AUDONE gives it back to the title. */
+-    const u32 au_w[4] = { vm_read32(au + 0x08), vm_read32(au + 0x0C),
++    u32 au_w[4] = { vm_read32(au + 0x08), vm_read32(au + 0x0C),
+                           vm_read32(au + 0x10), vm_read32(au + 0x14) };
+ 
+-    printf("[cellAdec] DecodeAu(handle=%u, addr=0x%X, size=%u)\n",
+-           handle, au_addr, au_size);
++    { static int _n = 0; if (PS3_LOG_FIRST(_n, 8))
++        printf("[cellAdec] DecodeAu(handle=%u, addr=0x%X, size=%u, pts=%08X:%08X)\n",
++               handle, au_addr, au_size, au_w[0], au_w[1]); }
+ 
      /* The AC3 bytes are copied out first, too: AUDONE hands their buffer back
       * to the title's demuxer, which may refill it at once. */
      const u8* data = NULL;
@@ -365,13 +524,16 @@ index c32d767..1a9b1ad 100644
          if (au_size > a->auCap) {
              u8* nb = (u8*)realloc(a->au, au_size);
              if (nb) { a->au = nb; a->auCap = au_size; }
-@@ -455,44 +475,32 @@ s32 cellAdecDecodeAu(CellAdecHandle handle, const CellAdecAuInfo* auInfo)
+@@ -455,52 +508,86 @@ s32 cellAdecDecodeAu(CellAdecHandle handle, const CellAdecAuInfo* auInfo)
       * channels), so a title that counts PCM against time still runs. */
      a->auCount++;
      {
 -        const u32 it = a->itemEa;
-         u32 ch = 0;
-         u32 bytes = (a->ff && data) ? adec_ff_decode(a->ff, data, au_size, a->pcmEa, &ch) : 0;
+-        u32 ch = 0;
+-        u32 bytes = (a->ff && data) ? adec_ff_decode(a->ff, data, au_size, a->pcmEa, &ch) : 0;
++        u32 ch = 0, rate = 0;
++        if (!a->dec) a->dec = (u8*)malloc(ADEC_PCM_MAX_BYTES);
++        u32 bytes = (a->ff && data && a->dec) ? adec_ff_decode(a->ff, data, au_size, a->dec, &ch, &rate) : 0;
 +        u8* host = NULL;
          if (bytes == 0) {
              if (a->codecType == CELL_ADEC_TYPE_AC3) {
@@ -386,7 +548,22 @@ index c32d767..1a9b1ad 100644
 +            host = (u8*)calloc(1, bytes);
 +        } else {
 +            host = (u8*)malloc(bytes);
-+            if (host) memcpy(host, vm_ptr8(a->pcmEa), bytes);
++            if (host) memcpy(host, a->dec, bytes);
++        }
++        /* An AU without a time stamp (both words 0xFFFFFFFF) gets the one that
++         * follows from the sound before it. A stream may stamp its first AU
++         * only: Invizimals' movies do, and with the marker passed on their
++         * audio clock went invalid at the second block and the picture waited
++         * for it for ever. */
++        { const u32 n = bytes / (4u * (ch ? ch : 2u));
++          u64 pts = ((u64)au_w[0] << 32) | au_w[1];
++          if (pts == ~0ull) pts = a->nextPts;
++          a->nextPts = pts + (u64)n * 90000u / (rate ? rate : 48000u);
++          au_w[0] = (u32)(pts >> 32); au_w[1] = (u32)pts; }
++        ADEC_LOCK();
++        if (a->q_n == ADEC_QUEUE) {                      /* full: drop the oldest */
++            free(a->q[a->q_head].pcm); a->q[a->q_head].pcm = NULL;
++            a->q_head = (a->q_head + 1) % ADEC_QUEUE; a->q_n--; a->front_ready = 0;
          }
 -        a->pcmBytes = bytes;
 -
@@ -414,19 +591,18 @@ index c32d767..1a9b1ad 100644
 -        vm_write32(it + PCMITEM_AU_PTS_LO,       au_w[1]);
 -        vm_write32(it + PCMITEM_AU_USERDATA,     au_w[2]);
 -        vm_write32(it + PCMITEM_AU_USERDATA + 4, au_w[3]);
-+        if (a->q_n == 16) {                      /* full: drop the oldest */
-+            free(a->q[a->q_head].pcm); a->q[a->q_head].pcm = NULL;
-+            a->q_head = (a->q_head + 1) % 16; a->q_n--; a->front_ready = 0;
-+        }
-+        struct AdecPcmQ* e = &a->q[(a->q_head + a->q_n) % 16];
++        struct AdecPcmQ* e = &a->q[(a->q_head + a->q_n) % ADEC_QUEUE];
 +        e->pcm = host; e->bytes = host ? bytes : 0;
 +        e->au_addr = au_addr; e->au_size = au_size;
 +        memcpy(e->au_w, au_w, sizeof au_w);
 +        a->q_n++;
++        a->hasPcm = 1;
++        ADEC_UNLOCK();
      }
-     a->hasPcm = 1;
+-    a->hasPcm = 1;
  
-@@ -501,6 +509,39 @@ s32 cellAdecDecodeAu(CellAdecHandle handle, const CellAdecAuInfo* auInfo)
+     adec_notify(handle, CELL_ADEC_MSG_TYPE_PCMOUT, CELL_OK);
+ 
      return CELL_OK;
  }
  
@@ -466,7 +642,17 @@ index c32d767..1a9b1ad 100644
  s32 cellAdecGetPcm(CellAdecHandle handle, void* outBuffer)
  {
      { static int _n = 0; if (PS3_LOG_FIRST(_n, 6))
-@@ -515,12 +556,17 @@ s32 cellAdecGetPcm(CellAdecHandle handle, void* outBuffer)
+@@ -509,18 +596,27 @@ s32 cellAdecGetPcm(CellAdecHandle handle, void* outBuffer)
+     if (handle >= MAX_ADEC || !s_adec[handle].in_use)
+         return (s32)CELL_ADEC_ERROR_ARG;
+ 
+-    if (!s_adec[handle].hasPcm)
++    ADEC_LOCK();
++    if (!s_adec[handle].hasPcm) {
++        ADEC_UNLOCK();
+         return (s32)CELL_ADEC_ERROR_EMPTY;
++    }
+ 
      /* outBuffer is the GUEST's buffer: the AU's PCM block goes there, the
       * size the item and bsiInfo+0x14 announced. Leaving it untouched hands the
       * title whatever happened to be there, which it then plays. */
@@ -481,18 +667,30 @@ index c32d767..1a9b1ad 100644
 +          vm_memcpy_to(out, vm_ptr8(a->pcmEa), a->pcmBytes);
 +      if (a->q_n) {
 +          free(a->q[a->q_head].pcm); a->q[a->q_head].pcm = NULL;
-+          a->q_head = (a->q_head + 1) % 16; a->q_n--;
++          a->q_head = (a->q_head + 1) % ADEC_QUEUE; a->q_n--;
 +      }
 +      a->front_ready = 0;
 +      a->hasPcm = a->q_n > 0; }
++    ADEC_UNLOCK();
      return CELL_OK;
  }
  
-@@ -539,6 +585,7 @@ s32 cellAdecGetPcmItem(CellAdecHandle handle, const CellAdecPcmItem** pcmItem)
+@@ -533,12 +629,17 @@ s32 cellAdecGetPcmItem(CellAdecHandle handle, const CellAdecPcmItem** pcmItem)
+     if (handle >= MAX_ADEC || !s_adec[handle].in_use)
+         return (s32)CELL_ADEC_ERROR_ARG;
+ 
+-    if (!s_adec[handle].hasPcm)
++    ADEC_LOCK();
++    if (!s_adec[handle].hasPcm) {
++        ADEC_UNLOCK();
+         return (s32)CELL_ADEC_ERROR_EMPTY;
++    }
+ 
      /* pcmItem is a GUEST CellAdecPcmItem**. Writing &host_struct here put a
       * HOST address into guest memory; the guest dereferenced it and died on a
       * wild address (rip 0x870D0E, fault 0xCFFDFFF0). Write the guest EA. */
 +    adec_front_to_guest(handle);
++    ADEC_UNLOCK();
      if (pcmItem)
          vm_write32(GUEST_EA(pcmItem), s_adec[handle].itemEa);
  
@@ -525,10 +723,58 @@ index 2282b24..c7a547c 100644
  /* Callback message types */
  #define CELL_ADEC_MSG_TYPE_AUDONE      0
 diff --git a/libs/codec/cellVdec.c b/libs/codec/cellVdec.c
-index 7e222c9..ff7a45e 100644
+index 7e222c9..2e577b0 100644
 --- a/libs/codec/cellVdec.c
 +++ b/libs/codec/cellVdec.c
-@@ -525,6 +525,25 @@ static void vdec_write_pic_type(CellVdecHandle handle, const VdecPic* q)
+@@ -26,6 +26,7 @@ static SRWLOCK s_vdec_lock = SRWLOCK_INIT;
+ #define VDEC_LOCK()   AcquireSRWLockExclusive(&s_vdec_lock)
+ #define VDEC_UNLOCK() ReleaseSRWLockExclusive(&s_vdec_lock)
+ static u64 vdec_now_ms(void) { return (u64)GetTickCount64(); }
++static void vdec_sleep_ms(void) { Sleep(1); }
+ #else
+ #include <pthread.h>
+ #include <time.h>
+@@ -33,6 +34,7 @@ static u64 vdec_now_ms(void) { return (u64)GetTickCount64(); }
+ static pthread_mutex_t s_vdec_lock = PTHREAD_MUTEX_INITIALIZER;
+ #define VDEC_LOCK()   pthread_mutex_lock(&s_vdec_lock)
+ #define VDEC_UNLOCK() pthread_mutex_unlock(&s_vdec_lock)
++static void vdec_sleep_ms(void) { usleep(1000); }
+ static u64 vdec_now_ms(void)
+ {
+     struct timespec ts;
+@@ -46,7 +48,8 @@ static u64 vdec_now_ms(void)
+  * -----------------------------------------------------------------------*/
+ #define MAX_VDEC 4
+ #define VDEC_QUEUE   32   /* decoded pictures waiting for GetPicture */
+-#define VDEC_BUSY_AT 16   /* refuse new AUs past this many (EndSeq can add more) */
++#define VDEC_BUSY_AT 16   /* hold new AUs back past this many (EndSeq can add more) */
++#define VDEC_WAIT_MS 200
+ #define VDEC_AU_RING 64   /* AUs remembered for pictures that come out late */
+ 
+ /* A decoded picture waiting for the title (decoder path only). */
+@@ -423,10 +426,18 @@ s32 cellVdecDecodeAu(CellVdecHandle handle, s32 mode, const CellVdecAuInfo* auIn
+                  (unsigned long long)au.pts); }
+ 
+     if (v->ff) {
+-        VDEC_LOCK();
+-        if (v->qCount >= VDEC_BUSY_AT) {
++        /* Enough pictures wait for the title: take this AU only when it has
++         * taken one, as a decoder working at its own pace would. The wait has
++         * an end, so that a player closing down is not held up; the queue has
++         * room for a few more. BUSY only when it has not: Invizimals' player
++         * offers an AU again only when its demuxer brings another, and that
++         * one waits for an AU to come back. */
++        for (int ms = 0; ; ms++) {
++            VDEC_LOCK();
++            if (v->qCount < VDEC_BUSY_AT || (ms >= VDEC_WAIT_MS && v->qCount < VDEC_QUEUE - 4)) break;
+             VDEC_UNLOCK();
+-            return (s32)CELL_VDEC_ERROR_BUSY;  /* title must take pictures */
++            if (ms >= VDEC_WAIT_MS) return (s32)CELL_VDEC_ERROR_BUSY;
++            vdec_sleep_ms();
+         }
+         v->auCount++;
+         v->aus[v->auCount % VDEC_AU_RING] = au;
+@@ -525,6 +536,25 @@ static void vdec_write_pic_type(CellVdecHandle handle, const VdecPic* q)
          vm_write8(info + 0x04, (u8)(t >= 1 && t <= 3 ? t - 1 : 3));
          vm_write8(info + 0x05, 3);
          vm_write8(info + 0x06, (u8)(q->key && t == 1));
@@ -555,10 +801,10 @@ index 7e222c9..ff7a45e 100644
          /* CellVdecMpeg2Info: +4 aspect_ratio_information, +5 frame_rate_code,
           * +6 progressive_sequence. GoW:A's player paces pictures by
 diff --git a/libs/codec/cellVpost.c b/libs/codec/cellVpost.c
-index 4627934..77be8ee 100644
+index 4627934..3c36db6 100644
 --- a/libs/codec/cellVpost.c
 +++ b/libs/codec/cellVpost.c
-@@ -1,81 +1,185 @@
+@@ -1,81 +1,240 @@
  /*
   * ps3recomp - cellVpost HLE implementation
   *
@@ -594,6 +840,10 @@ index 4627934..77be8ee 100644
  #include <string.h>
 -#include "../../runtime/ppu/ppu_memory.h"   /* vm_write*: guest EA -> host, byte-swapped */
 -#include "../guest_struct.h"   /* GUEST_EA, guest_struct_load/store */
++#if defined(__aarch64__)
++#include <arm_neon.h>
++#endif
++#include "codec_time.h"
 +#include "../../runtime/ppu/ppu_memory.h"   /* vm_read/vm_write, vm_base */
 +#include "../guest_struct.h"
  
@@ -696,12 +946,52 @@ index 4627934..77be8ee 100644
 -                    const CellVpostPictureInfo* picInfo,
 -                    void* outPicBuf,
 -                    const CellVpostCtrlParam* ctrlParam)
-+s32 cellVpostExec(u32 handle, u32 inPicBuff, u32 ctrlParam, u32 outPicBuff, u32 picInfo)
++/* One row, two pixels to a chroma sample; plain enough for the compiler to
++ * turn into vector code. */
++static void vpost_row(u8* __restrict o, const u8* __restrict y, const u8* __restrict u, const u8* __restrict v,
++                      u32 pairs, int ys, int yo, int cr_r, int cb_g, int cr_g, int cb_b, u8 alpha)
  {
 -    (void)inPicBuf; (void)outPicBuf;
 -    if (handle >= CELL_VPOST_HANDLE_MAX || !s_handles[handle].in_use)
 -        return (s32)CELL_VPOST_ERROR_HANDLE_NOT_FOUND;
 -    if (!picInfo || !ctrlParam)
++    u32 i = 0;
++#if defined(__aarch64__)
++    /* The same sums, 16 pixels at a time. */
++    const int16x8_t c128 = vdupq_n_s16(128), vyo = vdupq_n_s16((int16_t)yo);
++    uint8x16x4_t px; px.val[3] = vdupq_n_u8(alpha);
++    for (; i + 8 <= pairs; i += 8) {
++        const uint8x8x2_t yy = vld2_u8(y + 2 * i);
++        const int16x8_t U = vsubq_s16(vreinterpretq_s16_u16(vmovl_u8(vld1_u8(u + i))), c128);
++        const int16x8_t V = vsubq_s16(vreinterpretq_s16_u16(vmovl_u8(vld1_u8(v + i))), c128);
++        const int16x8_t e = vsubq_s16(vreinterpretq_s16_u16(vmovl_u8(yy.val[0])), vyo);
++        const int16x8_t o1 = vsubq_s16(vreinterpretq_s16_u16(vmovl_u8(yy.val[1])), vyo);
++        const int16x4_t Ul = vget_low_s16(U), Uh = vget_high_s16(U), Vl = vget_low_s16(V), Vh = vget_high_s16(V);
++        const int32x4_t el = vmull_n_s16(vget_low_s16(e), (int16_t)ys), eh = vmull_n_s16(vget_high_s16(e), (int16_t)ys);
++        const int32x4_t ol = vmull_n_s16(vget_low_s16(o1), (int16_t)ys), oh = vmull_n_s16(vget_high_s16(o1), (int16_t)ys);
++        const int32x4_t cl[3] = { vmull_n_s16(Vl, (int16_t)cr_r), vmlal_n_s16(vmull_n_s16(Ul, (int16_t)cb_g), Vl, (int16_t)cr_g), vmull_n_s16(Ul, (int16_t)cb_b) };
++        const int32x4_t ch[3] = { vmull_n_s16(Vh, (int16_t)cr_r), vmlal_n_s16(vmull_n_s16(Uh, (int16_t)cb_g), Vh, (int16_t)cr_g), vmull_n_s16(Uh, (int16_t)cb_b) };
++        for (int k = 0; k < 3; k++) {
++            const uint8x8_t a = vqmovun_s16(vcombine_s16(vshrn_n_s32(vaddq_s32(el, cl[k]), 10), vshrn_n_s32(vaddq_s32(eh, ch[k]), 10)));
++            const uint8x8_t b = vqmovun_s16(vcombine_s16(vshrn_n_s32(vaddq_s32(ol, cl[k]), 10), vshrn_n_s32(vaddq_s32(oh, ch[k]), 10)));
++            px.val[k] = vcombine_u8(vzip1_u8(a, b), vzip2_u8(a, b));
++        }
++        vst4q_u8(o + 8 * i, px);
++    }
++#endif
++    for (; i < pairs; i++) {
++        const int U = (int)u[i] - 128, V = (int)v[i] - 128;
++        const int r = cr_r * V, g = cb_g * U + cr_g * V, b = cb_b * U;
++        const int a0 = ((int)y[2 * i] - yo) * ys, a1 = ((int)y[2 * i + 1] - yo) * ys;
++        o[8 * i + 0] = vp_clamp((a0 + r) >> 10); o[8 * i + 1] = vp_clamp((a0 + g) >> 10);
++        o[8 * i + 2] = vp_clamp((a0 + b) >> 10); o[8 * i + 3] = alpha;
++        o[8 * i + 4] = vp_clamp((a1 + r) >> 10); o[8 * i + 5] = vp_clamp((a1 + g) >> 10);
++        o[8 * i + 6] = vp_clamp((a1 + b) >> 10); o[8 * i + 7] = alpha;
++    }
++}
++
++s32 cellVpostExec(u32 handle, u32 inPicBuff, u32 ctrlParam, u32 outPicBuff, u32 picInfo)
++{
 +    VpostHandle* h = vpost_get(handle);
 +    const u32 ctrl = ctrlParam, pic = picInfo;
 +    if (!h) return (s32)CELL_VPOST_ERROR_HANDLE_NOT_FOUND;
@@ -731,6 +1021,7 @@ index 4627934..77be8ee 100644
 +        printf("[cellVpost] Exec in %ux%u win %u,%u %ux%u -> out %ux%u win %u,%u %ux%u fmt 0x%X quant %u matrix %u alpha %u\n",
 +               inW, inH, iwx, iwy, iww, iwh, outW, outH, owx, owy, oww, owh, h->outFmt, quant, matrix, alpha); }
 +
++    static CodecTime tm = { "[cellVpost] converting" }; const u64 t0 = codec_us();
 +    const u8* py = vm_base + inPicBuff;
 +    const u8* pu = py + (size_t)inW * inH;
 +    const u8* pv = pu + (size_t)(inW / 2) * (inH / 2);
@@ -740,14 +1031,22 @@ index 4627934..77be8ee 100644
 +        if (inW == outW && inH == outH)
 +            memcpy(out, py, (size_t)inW * inH * 3 / 2);
 +    } else {
-+        /* BT.601 (matrix 0) or BT.709 (1); quant 0 = limited 16-235, 1 = full. */
-+        int full = (quant == 1);
++        /* BT.601 (matrix 0) or BT.709 (1); quant 0 = full range, 1 = broadcast
++         * (16-235), as CELL_VPOST_QUANT_RANGE_* count. */
++        int full = (quant == 0);
 +        int cr_r, cb_g, cr_g, cb_b;   /* x 1/1024, full-range coefficients */
 +        if (matrix == 1) { cr_r = 1613; cb_g = -192; cr_g = -479; cb_b = 1900; }
 +        else             { cr_r = 1436; cb_g = -352; cr_g = -731; cb_b = 1815; }
 +        int ys = full ? 1024 : 1192, yo = full ? 0 : 16;
 +        if (!full) { cr_r = cr_r * 255 / 224; cb_g = cb_g * 255 / 224; cr_g = cr_g * 255 / 224; cb_b = cb_b * 255 / 224; }
 +        const u32 cw = inW / 2;
++        if (iww == oww && iwh == owh && !((iwx | iwy | iww) & 1)) {
++            /* No scaling: a movie player's every picture. */
++            for (u32 oy = 0; oy < owh; oy++)
++                vpost_row(out + ((size_t)(owy + oy) * outW + owx) * 4, py + (size_t)(iwy + oy) * inW + iwx,
++                          pu + (size_t)((iwy + oy) / 2) * cw + iwx / 2, pv + (size_t)((iwy + oy) / 2) * cw + iwx / 2,
++                          iww / 2, ys, yo, cr_r, cb_g, cr_g, cb_b, alpha);
++        } else
 +        for (u32 oy = 0; oy < owh; oy++) {
 +            /* 16.16 source position, sampled at pixel centres */
 +            u32 sy = (u32)((((u64)oy * 2 + 1) * iwh * 0x8000u) / owh);
@@ -775,12 +1074,14 @@ index 4627934..77be8ee 100644
 +            }
 +        }
 +    }
++
++    codec_time_add(&tm, codec_us() - t0);
  
 -    /* Stub: no actual processing — just return success.
 -       A real impl would do color conversion / scaling here. */
 +    /* Picture info back to the title. */
 +    u32 inv[9]  = { inW, inH, 0, 0, h->inFmt ? h->inFmt : VPOST_FMT_IN_YUV420_PLANAR, 0, 0, quant, matrix };
-+    u32 outv[9] = { outW, outH, 0, 0, h->outFmt, 0, 0, 1, 0 };
++    u32 outv[9] = { outW, outH, 0, 0, h->outFmt, 0, 0, 0, 0 };
 +    for (int i = 0; i < 9; i++) { vm_write32(pic + 4u * i, inv[i]); vm_write32(pic + 0x24u + 4u * i, outv[i]); }
 +    vm_write32(pic + 0x48, (u32)(user >> 32));
 +    vm_write32(pic + 0x4C, (u32)user);
@@ -817,11 +1118,116 @@ index f3eccbd..1593bc2 100644
  #ifdef __cplusplus
  }
  #endif
+diff --git a/libs/codec/codec_time.h b/libs/codec/codec_time.h
+new file mode 100644
+index 0000000..cb4b508
+--- /dev/null
++++ b/libs/codec/codec_time.h
+@@ -0,0 +1,23 @@
++/* codec_time.h -- what a movie's pictures cost: one line per 300 of them. */
++#ifndef PS3RECOMP_CODEC_TIME_H
++#define PS3RECOMP_CODEC_TIME_H
++#include <stdio.h>
++#include "ps3emu/ps3types.h"
++#ifdef _WIN32
++#include <windows.h>
++static inline u64 codec_us(void)
++{ LARGE_INTEGER c, f; QueryPerformanceCounter(&c); QueryPerformanceFrequency(&f); return (u64)(c.QuadPart * 1000000.0 / f.QuadPart); }
++#else
++#include <time.h>
++static inline u64 codec_us(void)
++{ struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (u64)t.tv_sec * 1000000u + (u64)t.tv_nsec / 1000u; }
++#endif
++typedef struct { const char* what; u64 us, worst; u32 n; } CodecTime;
++static inline void codec_time_add(CodecTime* t, u64 us)
++{
++    t->us += us; if (us > t->worst) t->worst = us;
++    if (++t->n < 300) return;
++    fprintf(stderr, "%s: %.1f ms a picture, worst %.1f (300 pictures)\n", t->what, t->us / 300000.0, t->worst / 1000.0);
++    t->us = t->worst = 0; t->n = 0;
++}
++#endif
+diff --git a/libs/codec/ffmpeg_runtime.c b/libs/codec/ffmpeg_runtime.c
+index 4a848e7..37a30c0 100644
+--- a/libs/codec/ffmpeg_runtime.c
++++ b/libs/codec/ffmpeg_runtime.c
+@@ -10,7 +10,10 @@
+ #include <stdlib.h>
+ #include <string.h>
+ 
+-#ifdef _WIN32
++#ifdef PS3RECOMP_FFMPEG_STATIC
++/* Linked in: a console has no shared libraries to open. */
++typedef int ff_lib;
++#elif defined(_WIN32)
+ #define WIN32_LEAN_AND_MEAN
+ #include <windows.h>
+ typedef HMODULE ff_lib;
+@@ -43,11 +46,13 @@ static void   ff_close(ff_lib l) { dlclose(l); }
+ static PS3FFmpeg s_ff;
+ static int s_state;   /* 0 not tried, 1 loaded, -1 unavailable */
+ 
++#ifndef PS3RECOMP_FFMPEG_STATIC
+ static const char* env_or(const char* name, const char* dflt)
+ {
+     const char* v = getenv(name);
+     return (v && *v) ? v : dflt;
+ }
++#endif
+ 
+ static int ff_load(void)
+ {
+@@ -56,6 +61,9 @@ static int ff_load(void)
+         printf("[ffmpeg] disabled by PS3RECOMP_FFMPEG=0\n");
+         return -1;
+     }
++#ifdef PS3RECOMP_FFMPEG_STATIC
++    const int util = 0, codec = 0; (void)util; (void)codec;
++#else
+     const char* util_path  = env_or("PS3RECOMP_FFMPEG_AVUTIL", FF_AVUTIL_NAME);
+     const char* codec_path = env_or("PS3RECOMP_FFMPEG_AVCODEC", FF_AVCODEC_NAME);
+     /* avutil first: avcodec depends on it, and on Windows the loader finds an
+@@ -68,11 +76,16 @@ static int ff_load(void)
+         if (util) ff_close(util);
+         return -1;
+     }
++#endif
+ 
+     int missing = 0;
++#ifdef PS3RECOMP_FFMPEG_STATIC
++#define FF_RESOLVE(lib, fn) s_ff.fn = fn
++#else
+ #define FF_RESOLVE(lib, fn) \
+     do { *(void**)&s_ff.fn = ff_sym(lib, #fn); \
+          if (!s_ff.fn) { printf("[ffmpeg] missing %s\n", #fn); missing = 1; } } while (0)
++#endif
+     FF_RESOLVE(codec, avcodec_version);
+     FF_RESOLVE(codec, avcodec_find_decoder);
+     FF_RESOLVE(codec, avcodec_alloc_context3);
+@@ -100,8 +113,10 @@ static int ff_load(void)
+     }
+     if (missing) {
+         memset(&s_ff, 0, sizeof(s_ff));
++#ifndef PS3RECOMP_FFMPEG_STATIC
+         ff_close(codec);
+         ff_close(util);
++#endif
+         return -1;
+     }
+     s_ff.av_log_set_level(AV_LOG_ERROR);
 diff --git a/libs/codec/vdec_ffmpeg.c b/libs/codec/vdec_ffmpeg.c
-index 5bea1a9..ad60de4 100644
+index 5bea1a9..44834e9 100644
 --- a/libs/codec/vdec_ffmpeg.c
 +++ b/libs/codec/vdec_ffmpeg.c
-@@ -97,6 +97,7 @@ VdecFf* vdec_ff_open(u32 codec_type)
+@@ -10,6 +10,7 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
++#include "codec_time.h"
+ 
+ /* ---------------------------------------------------------------------------
+  * Picture store: I420 -> the guest's requested format
+@@ -97,6 +98,7 @@ VdecFf* vdec_ff_open(u32 codec_type)
      enum AVCodecID id;
      if (codec_type == CELL_VDEC_CODEC_TYPE_AVC)        id = AV_CODEC_ID_H264;
      else if (codec_type == CELL_VDEC_CODEC_TYPE_MPEG2) id = AV_CODEC_ID_MPEG2VIDEO;
@@ -829,6 +1235,16 @@ index 5bea1a9..ad60de4 100644
      else return NULL;
  
      const PS3FFmpeg* ff = ps3_ffmpeg_get();
+@@ -193,7 +195,9 @@ int vdec_ff_decode(VdecFf* d, const u8* au, u32 size, u32 token,
+     pkt->pts = token;              /* comes back on the picture, reordered */
+     pkt->dts = AV_NOPTS_VALUE;
+ 
++    static CodecTime tm = { "[cellVdec] decoding" }; const u64 t0 = codec_us();
+     int r = d->ff->avcodec_send_packet(d->ctx, pkt);
++    codec_time_add(&tm, codec_us() - t0);
+     if (r == AVERROR(EAGAIN)) {
+         /* The decoder is full: take its pictures, then it accepts the AU. */
+         vdec_ff_receive(d, emit, cb_ctx);
 diff --git a/libs/input/cellPad.c b/libs/input/cellPad.c
 index ab241cf..168268c 100644
 --- a/libs/input/cellPad.c
@@ -5241,10 +5657,19 @@ index d4348d3..7a1757b 100644
      return lang;
  }
 diff --git a/libs/system/sysPrxForUser.c b/libs/system/sysPrxForUser.c
-index 05c8b49..b53a833 100644
+index 05c8b49..e272276 100644
 --- a/libs/system/sysPrxForUser.c
 +++ b/libs/system/sysPrxForUser.c
-@@ -1200,6 +1200,108 @@ s32 _sys_heap_free(sys_heap_t heap, void* ptr)
+@@ -975,6 +975,8 @@ static u32 yz_heap_alloc_locked(u32 size, u32 align)
+          * after one failure, and a later request could wrap it back below
+          * YZ_HEAP_END and hand out an address outside the window. */
+         if ((1u << b) > YZ_HEAP_END - s_heap_bump) return 0;
++        /* Most hosts back guest memory when it is touched; a console does not. */
++        if (vm_commit(s_heap_bump, 1u << b) != CELL_OK) return 0;
+         raw = s_heap_bump;
+         s_heap_bump += (1u << b);
+     }
+@@ -1200,6 +1202,108 @@ s32 _sys_heap_free(sys_heap_t heap, void* ptr)
   * PRX utilities
   * -----------------------------------------------------------------------*/
  

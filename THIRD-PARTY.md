@@ -22,7 +22,8 @@ Nothing below is included here. `build.ps1` downloads it into `tools\`, and each
 | glslang, SPIRV-Cross | shader translation; part of the Switch version | https://github.com/KhronosGroup |
 | mesa, libdrm_nouveau (devkitPro) | the Switch's OpenGL driver; part of the Switch version | https://github.com/devkitPro |
 | devkitA64, libnx, SDL2, zlib | compiling for the Switch; the libraries are part of the Switch version | https://devkitpro.org |
-| FFmpeg (LGPL build) | decoding sound on PC; its DLLs are in `dist\pc` | https://github.com/FFmpeg-Builds/FFmpeg-Builds |
+| FFmpeg (LGPL build) | movies and sound on PC; its DLLs are in `dist\pc` | https://github.com/FFmpeg-Builds/FFmpeg-Builds |
+| FFmpeg 8.0.1 source (LGPL 2.1, only its MPEG-4 and MP3 decoders) | movies; part of the Switch version | https://ffmpeg.org |
 | RPCS3 | installing the firmware, decrypting the two programs | https://rpcs3.net |
 | llvm-mingw, CMake, Ninja | compiling | https://github.com/mstorsjo/llvm-mingw, https://cmake.org, https://ninja-build.org |
 | Python, Pillow, PyCryptodome | the build's scripts | https://www.python.org |

@@ -625,6 +625,7 @@ static void pc_boot(int* argc, char*** argv)
         for (auto& e : env) if (!getenv(e[0])) _putenv_s(e[0], e[1]);
         char p[MAX_PATH + 32];
         snprintf(p, sizeof p, "%s/dev_flash", dir); if (!getenv("PS3_DEV_FLASH")) _putenv_s("PS3_DEV_FLASH", p);
+        snprintf(p, sizeof p, "%s/game/dev_bdvd/PS3_GAME", dir); if (!getenv("PS3_USRDIR_BASE")) _putenv_s("PS3_USRDIR_BASE", p);     /* the movies */
         snprintf(p, sizeof p, "%s/firmware", dir); if (!getenv("FIRMWARE_LLE_DIR")) _putenv_s("FIRMWARE_LLE_DIR", p);
         snprintf(map, sizeof map, "ARENA.SELF=%s/BattleMode.exe;STORY.SELF=%s/Invizimals.exe;EBOOT.BIN=%s/Invizimals.exe", dir, dir, dir);
         if (!getenv("PS3_SPAWN_MAP")) _putenv_s("PS3_SPAWN_MAP", map);

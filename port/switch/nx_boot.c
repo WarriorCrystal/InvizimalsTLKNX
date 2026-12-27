@@ -58,7 +58,7 @@ static const char* const s_env[][2] = {
     { "GCM_FLIP_QDEPTH", "1" }, { "GCM_BLIT_SKIP", "1" }, { "SPURS_IDLE_PROBE", "0" }, { "DISP_SURF", "1" }, { "GCM_SEMA_ACQUIRE", "1" },
     { "GCM_SEMA_ACQUIRE_MS", "500" }, { "GCM_PARK_GRACE_MS", "1000" }, { "ZOCC_SKIP", "1" },
     { "FS_ALIAS", "DIALOG/EN/=DIALOG/UK/" }, { "PS3_PRIO_START_NAMES", "_cellsurMixer" },
-    { "PS3_DEV_FLASH", DIR_ "/dev_flash" }, { "RSX_GLSL_PACK", DIR_ "/glsl_pack.bin" }, { "RSX_PROG_LIST", DIR_ "/progs_" NX_GAME ".bin" }, { "RSX_SPEC_LIST", DIR_ "/spec_" NX_GAME ".bin" }, { "RSX_TEX_AHEAD", DIR_ "/ahead_" NX_GAME ".bin" },
+    { "PS3_DEV_FLASH", DIR_ "/dev_flash" }, { "PS3_USRDIR_BASE", DIR_ "/game/dev_bdvd/PS3_GAME" }, /* the movies */ { "RSX_GLSL_PACK", DIR_ "/glsl_pack.bin" }, { "RSX_PROG_LIST", DIR_ "/progs_" NX_GAME ".bin" }, { "RSX_SPEC_LIST", DIR_ "/spec_" NX_GAME ".bin" }, { "RSX_TEX_AHEAD", DIR_ "/ahead_" NX_GAME ".bin" },
     /* libnx locks are far dearer than the desktop's when several threads want one (a read lock takes a mutex) */
     { "SPU_MFC_LOOKUP_CACHE", "1" }, { "PS3RECOMP_SPURS_WORKER_WAKE", "1" },
     { "FIRMWARE_LLE_DIR", DIR_ "/firmware" },   /* libsre_image.bin, libspurs_jq_image.bin: without them SPURS queues are only approximated */

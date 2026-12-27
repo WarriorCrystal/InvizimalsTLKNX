@@ -1,6 +1,6 @@
-<h1 align="center">InvizimalsNX</h1>
+<h1 align="center">InvizimalsTLKNX</h1>
 
-An unofficial port of **Invizimals: The Lost Kingdom** (PlayStation 3, Europe, 2013) to **Windows PC** and **Nintendo Switch** (homebrew).
+An unofficial port of **Invizimals: The Lost Kingdom** (PlayStation 3, Europe, 2013) to **Windows PC** and **Nintendo Switch**.
 
 The game is two PS3 programs, Story and Battle Mode, made for a PowerPC processor with six helper cores (SPUs). This project turns that machine code into portable C++ and C (static recompilation) and runs it on a layer that stands in for the PS3's system, graphics chip and sound. The game logic is the original. What's new is everything under it: the renderer, mouse, keyboard and controller support, and a lot of performance work for the Switch.
 
@@ -11,14 +11,16 @@ This repository contains **no game code or files, and no PS3 firmware**. It is a
 ## What works
 
 - **Story and Battle Mode**, with saves, and going from one to the other from the menu.
+- **Movies**, with sound; Circle skips them.
 - **PC:** 60 fps in Story, 30 fps in Battle Mode as on the PS3 (60 is an option).
 - **Switch:** 30 fps, handheld and docked, at 1280x720.
 
 Known limits:
 
-- The game **hasn't been played from start to finish** yet. All 29 levels load and draw on PC, and battles have been tried in every arena.
-- **Movies are skipped.** Their sound doesn't work yet, so the game goes straight past them.
+- The game **hasn't been played from start to finish** yet. Though, all 29 levels load and draw, and battles have been tried in every arena.
+- **Movies are new on the Switch**: they play correctly in an emulator, but haven't been tried on a console yet.
 - **The Switch froze completely a few times during development** and had to be restarted by holding the power button. Every time, the port itself had raised the memory clock. It no longer does, but the cause isn't proven. Save when you can, and please report it if it happens to you.
+- **On Switch, some effects may cause a short hitch the first time they appear.** The build prepares most shaders ahead of time, not all of them. The rest are kept after their first use.
 - Only the European disc (**BLES00000**) works.
 
 ## Performance on Switch
@@ -113,7 +115,7 @@ The build is one PowerShell command. It downloads its own tools into this folder
    - `-Clean`: redo every step (the downloaded tools are kept).
 
 3. **Answer one question.** Early on, RPCS3 opens and asks whether to install the firmware. Answer **Yes**; the build closes it when it's done.
-4. Wait. @TIME@ Later builds skip the steps that are already done.
+4. Wait. The first build takes roughly half an hour on a fast 12-thread PC, plus about 2 GB of downloads and setting up the tools. Later builds skip the steps that are already done.
 
 Everything the build produces is made from the game and the firmware. **Keep it to yourself; do not share it.** To remove it all, delete the folder.
 
@@ -121,7 +123,7 @@ Everything the build produces is made from the game and the firmware. **Keep it 
 
 **PC:** `dist\pc\`. Run `Invizimals.exe`, and keep the folder together.
 
-**Switch:** `dist\switch\`. You need a console with Atmosphère and about 6 GB free on the SD card.
+**Switch:** `dist\switch\`. You need a console with Atmosphère and about 7 GB free on the SD card.
 
 1. Copy the `switch` folder in `dist\switch\sd\` to the root of the SD card.
 2. Install `dist\switch\invizimals.nsp` (made with `-Keys`) with an NSP installer, and start the game from the Home menu. The NSP is only a small launcher, so an update of the port just needs the new files on the SD card.
@@ -132,11 +134,11 @@ If something fails, the error names the step, and every step writes a log to `wo
 
 ### What the build does
 
-1. **Tools** go into `tools\`, mostly at pinned versions: llvm-mingw (clang), CMake, Ninja, Python, FFmpeg, RPCS3, and the sources of ps3recomp, glslang and SPIRV-Cross. For the Switch also MSYS2, devkitPro (devkitA64, libnx, SDL2, mesa) and hacBrewPack (only with `-Keys`). The changes in `patches\` are applied to ps3recomp and mesa.
+1. **Tools** go into `tools\`, mostly at pinned versions: llvm-mingw (clang), CMake, Ninja, Python, FFmpeg, RPCS3, and the sources of ps3recomp, glslang and SPIRV-Cross. For the Switch also MSYS2, devkitPro (devkitA64, libnx, SDL2, mesa), FFmpeg's source and hacBrewPack (only with `-Keys`). The changes in `patches\` are applied to ps3recomp and mesa.
 2. **Your disc and firmware** are read into `game\` and `firmware\`. RPCS3 installs the firmware into its own folder and decrypts the two programs. Everything is checked by SHA-256. The icon is made from the game's own artwork.
 3. **The recompiler** (`scripts\lift.py`) writes both programs, their SPU programs and two firmware modules as C++ and C, then rewrites the code to keep the registers in local variables.
 4. **The compilers** build it for each target.
-5. **For the Switch, the PC plays the game by itself** for about @REC@ minutes: every level and a battle in every arena, up to four windows at once. This records the shaders and textures each of them needs, so the console can prepare them ahead of time. Leave the windows alone while it runs.
+5. **For the Switch, the PC plays the game by itself** for about 10 to 15 minutes: every level and a battle in every arena, up to four windows at once. This records the shaders and textures each of them needs, so the console can prepare them ahead of time. Leave the windows alone while it runs.
 6. The results are put together in `dist\`. The game's files there are hard links, so they take no extra space.
 
 ## How it works

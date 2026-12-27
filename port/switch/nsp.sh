@@ -27,5 +27,5 @@ tr -d '\r' < "$KEYS" | awk -F' *= *' 'length($2) == 32 || length($2) == 64' > "$
     --nologo --nspdir nsp --keygeneration 1 ) > $W/pack.log 2>&1 || { tail -5 $W/pack.log; exit 1; }
 # A higher version each time (hours since 2026, in the console's steps of 65536): installers skip a title they have in the same one.
 V=$(( ($(date +%s) - 1767225600) / 3600 * 65536 ))
-echo "${KEYS//\\//}" | python scripts/nsp_version.py $W/nsp/$TID.nsp dist/switch/invizimals.nsp $V
+cygpath -m "$KEYS" | python scripts/nsp_version.py $W/nsp/$TID.nsp dist/switch/invizimals.nsp $V
 ls -la dist/switch/invizimals.nsp

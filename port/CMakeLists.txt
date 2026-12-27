@@ -637,7 +637,7 @@ else()
 endif()
 # Story EBOOT only: wake the brb client thread at shutdown (exit to Battle Mode).
 if(PORT_NAME STREQUAL "InvizimalsStory")
-    target_sources(${PROJECT_NAME} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/story_brb_shutdown.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/story_scene.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/story_cull.cpp")
+    target_sources(${PROJECT_NAME} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/story_brb_shutdown.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/story_scene.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/story_cull.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/story_movie_wait.cpp")
     set(CULL_ORIG "" CACHE FILEPATH "the lifted culling, for CULL_CHECK")
     if(CULL_ORIG)
         set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/story_cull.cpp" PROPERTIES COMPILE_DEFINITIONS "CULL_ORIG=\"${CULL_ORIG}\"")

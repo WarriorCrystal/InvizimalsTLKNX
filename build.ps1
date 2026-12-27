@@ -37,6 +37,7 @@ $Downloads = @{
     Pillow    = 'https://files.pythonhosted.org/packages/d7/ed/1b16fb66a37e1b9e41370b93b2c614c7da761a5b2a41dc333f7af4639962/pillow-13.0.0-cp313-cp313-win_amd64.whl'
     Crypto    = 'https://files.pythonhosted.org/packages/18/78/7c05b41d2c10b764dddb04be31efa327ba7ce233fd0dec52d022126e5ad7/pycryptodome-4.8.1-cp39-abi3-win_amd64.whl'
     Ffmpeg    = 'https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-win64-lgpl-shared-8.1.zip'
+    FfmpegSrc = 'https://ffmpeg.org/releases/ffmpeg-8.0.1.tar.xz'
     Rpcs3     = 'https://github.com/RPCS3/rpcs3-binaries-win/releases/download/build-291ceaf049480e54ccd23936c05811ef90934062/rpcs3-v0.0.44-20781-291ceaf0_win64_msvc.7z'
     Ps3recomp = 'https://codeload.github.com/sp00nznet/ps3recomp/zip/e85647a33ce5f9391788f0e3f52ab395a7fe6a89'
     Glslang   = 'https://codeload.github.com/KhronosGroup/glslang/zip/09a3ada069909a4d14d9a52567fff79a36237400'
@@ -129,7 +130,7 @@ if ($Clean) {
 New-Item -ItemType Directory -Force $Tools, $Work | Out-Null
 Set-Location $Root
 # nothing from the system's own Python, compilers or settings
-foreach ($v in 'PYTHONPATH', 'PYTHONHOME', 'CC', 'CXX', 'CFLAGS', 'CXXFLAGS', 'LDFLAGS') { Remove-Item "Env:$v" -ErrorAction SilentlyContinue }
+foreach ($v in 'PYTHONPATH', 'PYTHONHOME', 'CC', 'CXX', 'CFLAGS', 'CXXFLAGS', 'LDFLAGS', 'MSYS2_ARG_CONV_EXCL', 'MSYS2_ENV_CONV_EXCL') { Remove-Item "Env:$v" -ErrorAction SilentlyContinue }
 $env:PYTHONDONTWRITEBYTECODE = '1'
 
 # ---------------------------------------------------------------------------------------------- toolchains
@@ -179,6 +180,11 @@ if ($Switch) {
     }
     $link = Join-Path $Tools 'devkitpro'
     if (-not (Test-Path $link)) { New-Item -ItemType Junction -Path $link -Value (Join-Path $Msys 'opt\devkitpro') | Out-Null }
+    if (-not (Test-Path (Join-Path $Tools 'src\ffmpeg\configure'))) {
+        $f = Download $Downloads.FfmpegSrc 'ffmpeg-src.tar.xz'
+        if ((Get-FileHash $f).Hash -ne '05EE0B03119B45C0BDB4DF654B96802E909E0A752F72E4FE3794F487229E5A41') { Remove-Item $f; Fail 'the FFmpeg source did not download correctly; run this again' }
+        Bash 'mkdir -p tools/src/ffmpeg && tar -xf tools/dl/ffmpeg-src.tar.xz -C tools/src/ffmpeg --strip-components=1' (Join-Path $Work 'ffmpeg_unpack.log')
+    }
     if ($Keys -and -not (Test-Path (Join-Path $Tools 'hacbrewpack.exe'))) {
         Write-Host '    hacBrewPack (builds the NSP)'
         if (-not (Test-Path (Join-Path $Tools 'src\hacBrewPack'))) { Unpack (Download $Downloads.HacBrew 'hacBrewPack.zip') 'src\hacBrewPack' }
@@ -293,6 +299,10 @@ if ($Pc) {
 if ($Switch) {
     $sd = Join-Path $Dist 'switch\sd\switch\invizimals'
     New-Item -ItemType Directory -Force (Join-Path $sd 'firmware') | Out-Null
+    if (-not (Test-Path (Join-Path $Root 'build\ffmpeg-switch\lib\libavcodec.a'))) {
+        Step 'Building FFmpeg for Switch (the movies)'
+        Bash "bash port/switch/ffmpeg.sh tools/src/ffmpeg build/ffmpeg-switch tools/llvm-mingw $Jobs" (Join-Path $Work 'build_ffmpeg-switch.log')
+    }
     foreach ($g in 'story', 'arena') {
         Step "Building for Switch: $g ($Jobs files at once)"
         Bash "JOBS=$Jobs bash port/switch/build.sh $g" (Join-Path $Work "build_switch-$g.log")
@@ -309,7 +319,7 @@ if ($Switch) {
     if (Test-Path (Join-Path $Work 'pack')) { Copy-Item (Join-Path $Work 'pack\*.bin') $sd }
     foreach ($f in 'libsre_image.bin', 'libspurs_jq_image.bin') { Copy-Item (Join-Path $Root "firmware_lift\$f") (Join-Path $sd 'firmware') }
     Run $Python @((Join-Path $Root 'scripts\link_tree.py'), (Join-Path $Fw 'dev_flash'), (Join-Path $sd 'dev_flash'))
-    Run $Python @((Join-Path $Root 'scripts\link_tree.py'), $Bdvd, (Join-Path $sd 'game\dev_bdvd'), 'cache', 'MOVIES')      # the port skips the movies
+    Run $Python @((Join-Path $Root 'scripts\link_tree.py'), $Bdvd, (Join-Path $sd 'game\dev_bdvd'), 'cache')
     if ($Keys) {
         Step 'Packing the Switch NSP'
         Bash ('bash port/switch/nsp.sh "' + (PosixPath $Keys) + '"') (Join-Path $Work 'nsp.log')

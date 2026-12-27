@@ -16133,7 +16133,7 @@ index 14e411e..f30a228 100644
      { unsigned t = (unsigned)ctx->thread_id;
        if (t < PS3_HLE_INFLIGHT_MAX) g_hle_inflight[t] = nullptr; }
 diff --git a/runtime/ppu/ppu_loader.cpp b/runtime/ppu/ppu_loader.cpp
-index 341b710..2e6b156 100644
+index 341b710..4e65865 100644
 --- a/runtime/ppu/ppu_loader.cpp
 +++ b/runtime/ppu/ppu_loader.cpp
 @@ -1752,7 +1752,15 @@ static __attribute__((noinline)) void ppu_rwatch_hit_slow(uint32_t a, int width,
@@ -16351,7 +16351,44 @@ index 341b710..2e6b156 100644
  }
  
  /* Install that trampoline without going through ppu_run().
-@@ -4167,7 +4303,7 @@ extern "C" uint64_t ppu_guest_call(uint32_t opd_addr,
+@@ -4076,13 +4212,17 @@ struct cb_slot_owner {
+     ~cb_slot_owner()
+     {
+         if (slot >= 0) s_cb_slots_used.fetch_and(~(1ull << slot), std::memory_order_acq_rel);
++        if (slot >= 0 && getenv("PS3_CB_SLOTS")) fprintf(stderr, "[cb-slot] %d given back\n", slot);
+     }
+ };
+-static thread_local cb_slot_owner t_cb_slot;
+ 
+ static uint32_t ppu_cb_stack_sp(const ppu_context* active)
+ {
+     static PPU_THREAD_LOCAL uint32_t s_lo = 0, s_hi = 0;
++    /* In here, not at file scope: for a file-scope thread_local with a constant
++     * initializer GCC 16.1 (devkitA64) never registers the destructor, so no
++     * thread gave its slot back and the 33rd one crashed on the Switch. */
++    static thread_local cb_slot_owner t_cb_slot;
+     if (!s_hi) {
+         const uint32_t slots = VM_CB_STACK_REGION / VM_CB_STACK_SIZE;
+         static_assert(VM_CB_STACK_REGION / VM_CB_STACK_SIZE <= 64, "one bit per slot");
+@@ -4095,12 +4235,17 @@ static uint32_t ppu_cb_stack_sp(const ppu_context* active)
+                                                       std::memory_order_acq_rel)) {
+                 i = k;
+                 t_cb_slot.slot = (int)k;
++                if (getenv("PS3_CB_SLOTS")) fprintf(stderr, "[cb-slot] %u taken by thread %llu, in use %llX\n", k,
++                    active ? (unsigned long long)active->thread_id : 0ull, (unsigned long long)(used | (1ull << k)));
+                 break;
+             }
+         }
+         if (i < slots) {
+             s_lo = VM_CB_STACK_BASE + i * VM_CB_STACK_SIZE;
+             s_hi = s_lo + VM_CB_STACK_SIZE;
++#ifdef __SWITCH__
++            vm_protect(s_lo, VM_CB_STACK_SIZE, 1, 1, 0);   /* no commit on a fault there */
++#endif
+         } else {
+             /* Out of slots: share the last one, and say so. */
+             s_lo = VM_CB_STACK_BASE + (slots - 1) * VM_CB_STACK_SIZE;
+@@ -4167,7 +4312,7 @@ extern "C" uint64_t ppu_guest_call(uint32_t opd_addr,
  #endif
      g_active_ctx = &ctx;
      fn(&ctx);
@@ -16360,7 +16397,7 @@ index 341b710..2e6b156 100644
      g_active_ctx = saved_active;
      return ctx.gpr[3];
  }
-@@ -4215,16 +4351,10 @@ extern "C" int ppu_guest_call_ct_checked(uint32_t code, uint32_t toc,
+@@ -4215,16 +4360,10 @@ extern "C" int ppu_guest_call_ct_checked(uint32_t code, uint32_t toc,
      ctx.thread_id = saved_active ? saved_active->thread_id : 0x7FFF0000ull;
  #endif
      ppu_active_context_scope active_scope(&ctx);
@@ -16380,7 +16417,7 @@ index 341b710..2e6b156 100644
      *result = ctx.gpr[3];
      return 1;
  }
-@@ -4413,7 +4543,7 @@ extern "C" int ppu_run(uint32_t entry_opd, uint32_t stack_top)
+@@ -4413,7 +4552,7 @@ extern "C" int ppu_run(uint32_t entry_opd, uint32_t stack_top)
      g_active_ctx = &ctx;
      ppu_resv_register(&ctx);   /* main/entry thread: join the reservation set too */
      fn(&ctx);
@@ -18975,7 +19012,7 @@ index 3f4ffcd..4918869 100644
          write_be32(attr_out + 0x14, 0);          /* pad */
      }
 diff --git a/runtime/syscalls/sys_ppu_thread.c b/runtime/syscalls/sys_ppu_thread.c
-index 51fd2f8..1340e26 100644
+index 51fd2f8..c88d6ac 100644
 --- a/runtime/syscalls/sys_ppu_thread.c
 +++ b/runtime/syscalls/sys_ppu_thread.c
 @@ -182,6 +182,10 @@ static void* ppu_host_thread_proc(void* param)
@@ -18998,7 +19035,23 @@ index 51fd2f8..1340e26 100644
  int ppu_prof_snapshot(int idx, unsigned* tid, unsigned* cia, const char** name)
  {
      if (idx < 0 || idx >= PPU_THREAD_MAX) return 0;
-@@ -633,7 +639,22 @@ int64_t sys_ppu_thread_create(ppu_context* ctx)
+@@ -482,6 +488,15 @@ int64_t sys_ppu_thread_create(ppu_context* ctx)
+         return (int64_t)(int32_t)CELL_ENOMEM;
+     }
+ 
++#ifdef __SWITCH__
++    /* No commit on a fault there, and the first stacks' block (nx_vm_touch.h) fills up:
++     * a stack's addresses are never used again. */
++    if (vm_protect(stack_addr, stack_size, 1, 1, 0) != CELL_OK) {
++        table_unlock();
++        return (int64_t)(int32_t)CELL_ENOMEM;
++    }
++#endif
++
+     /* Set up the PPU context for the new thread */
+     ppu_context_init(&t->ctx);
+     t->ctx.cia = entry;
+@@ -633,7 +648,22 @@ int64_t sys_ppu_thread_create(ppu_context* ctx)
      if (!t->joinable) pthread_detach(t->host_thread);   /* nobody pthread_joins it */
  #endif
  

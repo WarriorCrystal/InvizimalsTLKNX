@@ -176,6 +176,7 @@ if ($Switch) {
             'pacman -S --noconfirm --needed make devkitA64 libnx switch-tools general-tools devkita64-binutils switch-pkg-config devkit-env switch-sdl2 switch-mesa switch-libdrm_nouveau switch-zlib'
         ) -join ' '
         Bash $dkp (Join-Path $Work 'devkitpro.log')
+        Bash 'gpgconf --homedir /etc/pacman.d/gnupg --kill all' (Join-Path $Work 'gpg_end.log') -MayFail     # or they stay and keep this folder from being deleted
     }
     $link = Join-Path $Tools 'devkitpro'
     if (-not (Test-Path $link)) { New-Item -ItemType Junction -Path $link -Value (Join-Path $Msys 'opt\devkitpro') | Out-Null }

@@ -102,6 +102,7 @@ void nx_boot(int* argc, char*** argv)
         if (!strstr(l, "ARENA") == !!strcmp(NX_GAME, "arena")) env_file("spawn.txt.used");
     }
     nx_test_start();
+    { extern void nx_crash_test(void); nx_crash_test(); }
     /* Every freeze of the whole console in Battle Mode was with the memory at 1600 MHz (three of eight runs or so; none of
      * ten at the system's 1331), the last two with the graphics self-tuning. A fight needs 14 of its 33 ms: it goes without both. */
     if (!strcmp(NX_GAME, "arena")) { setenv("DEPTH_FIRST", "0", 0); setenv("SPEC", "1", 0); if (!getenv("GPU_PASS_BATTLE")) unsetenv("GPU_PASS"); }

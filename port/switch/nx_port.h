@@ -14,6 +14,8 @@ int   nx_app_running(void);
 int   nx_house_start(const char* log);          /* the log, the CPU clock, the hang watch (nx_house.c) */
 void  nx_house_run(void);
 void  nx_log_sync(void);
+void  nx_log_say(const char* l);                /* past stdio and its locks */
+void  nx_log_card(void);                        /* all of the log onto the card */
 extern volatile int nx_log_safe;
 void  nx_house_stop(void);
 int   nx_exitspawn(const char* path, const char* args);

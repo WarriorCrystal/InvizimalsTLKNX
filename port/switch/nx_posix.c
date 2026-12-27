@@ -371,24 +371,53 @@ void nx_threads_where(void (*say)(const char* line))
 /* ---- crash report ---- */
 alignas(16) u8 __nx_exception_stack[0x8000];
 u64 __nx_exception_stack_size = sizeof __nx_exception_stack;
+extern u64 nx_moved_by;   /* nx_remap.c */
+static int s_dying;
+static void dl(const char* f, ...) { char l[256]; va_list a; va_start(a, f); vsnprintf(l, sizeof l, f, a); va_end(a); nx_log_say(l); }
+static int readable(u64 at) { MemoryInfo mi; u32 pi; return R_SUCCEEDED(svcQueryMemory(&mi, &pi, at)) && (mi.perm & Perm_R); }
+static void frames(u64 fp)
+{
+    const u64 b = text_base();
+    for (int i = 0; i < 24 && fp && !(fp & 7) && readable(fp) && readable(fp + 8); i++) { dl("  #%d +0x%llX\n", i, (unsigned long long)(((u64*)fp)[1] - b)); fp = ((u64*)fp)[0]; }
+}
 void __libnx_exception_handler(ThreadExceptionDump* c)
 {
     extern uint8_t* vm_base;
-    const u64 b = text_base(), g = (u64)vm_base;
-    fprintf(stderr, "\n[crash] type 0x%X pc +0x%llX lr +0x%llX far 0x%llX (guest 0x%llX) sp 0x%llX\n", c->error_desc,
-            (unsigned long long)(c->pc.x - b), (unsigned long long)(c->lr.x - b), (unsigned long long)c->far.x,
-            (unsigned long long)(c->far.x - g), (unsigned long long)c->sp.x);
-    for (int i = 0; i < 29; i++) fprintf(stderr, "x%-2d %016llX%c", i, (unsigned long long)c->cpu_gprs[i].x, i % 4 == 3 ? '\n' : ' ');
-    u64 fp = c->fp.x;
-    for (int i = 0; i < 24 && fp && !(fp & 7); i++) {
-        MemoryInfo mi; u32 pi;
-        if (R_FAILED(svcQueryMemory(&mi, &pi, fp)) || !(mi.perm & Perm_R)) break;
-        fprintf(stderr, "\n  #%d +0x%llX", i, (unsigned long long)(((u64*)fp)[1] - b)); fp = ((u64*)fp)[0];
-    }
-    fprintf(stderr, "\n"); fflush(stderr); fflush(stdout);
-    nx_log_sync();
+    if (nx_moved_by) ((void (*)(ThreadExceptionDump*))((u64)__libnx_exception_handler + nx_moved_by))(c);
+    if (__atomic_exchange_n(&s_dying, 1, __ATOMIC_SEQ_CST)) for (;;) svcSleepThread(1000000000ll);   /* another thread is reporting */
+    const u64 b = text_base(), g = (u64)vm_base; MemoryInfo mi = { 0 }; u32 pi;
+    svcQueryMemory(&mi, &pi, c->far.x);
+    dl("\n[crash] type 0x%X esr 0x%X pc +0x%llX lr +0x%llX far 0x%llX (guest 0x%llX) sp 0x%llX\n", c->error_desc, c->esr,
+       (unsigned long long)(c->pc.x - b), (unsigned long long)(c->lr.x - b), (unsigned long long)c->far.x,
+       (unsigned long long)(c->far.x - g), (unsigned long long)c->sp.x);
+    dl("[crash] there: %llx+%llx type %u attr %u perm %u; instruction %08X\n", (unsigned long long)mi.addr, (unsigned long long)mi.size, mi.type, mi.attr, mi.perm,
+       readable(c->pc.x) && !(c->pc.x & 3) ? *(u32*)c->pc.x : 0);
+    nx_log_card();   /* that much first */
+    for (int i = 0; i < 29; i++) dl("x%-2d %016llX%c", i, (unsigned long long)c->cpu_gprs[i].x, i % 4 == 3 ? '\n' : ' ');
+    dl("\n"); frames(c->fp.x);
+    nx_log_card();
     svcExitProcess();
 }
+/* newlib's abort (asserts, uncaught C++ exceptions) ends the process without a word. */
+void __wrap_abort(void)
+{
+    if (__atomic_exchange_n(&s_dying, 1, __ATOMIC_SEQ_CST)) for (;;) svcSleepThread(1000000000ll);
+    dl("\n[crash] abort, from +0x%llX\n", (unsigned long long)((u64)__builtin_return_address(0) - text_base())); nx_log_card();
+    frames((u64)__builtin_frame_address(0)); nx_log_card();
+    svcExitProcess();
+    for (;;) {}
+}
+/* NX_CRASH_TEST=<s>:fault|abort: after <s> seconds, to see that the above works. A fault goes the way the
+ * console sends it, through the first copy (the emulator knows no crash handlers). */
+static void* crash_test(void* a)
+{
+    const char* e = (const char*)a; svcSleepThread(atoi(e) * 1000000000ll);
+    if (strstr(e, "abort")) abort();
+    extern u64 nx_remap_base; static ThreadExceptionDump c; c.error_desc = 0x104; c.pc.x = c.lr.x = (u64)crash_test; c.fp.x = (u64)__builtin_frame_address(0); c.far.x = 0x10;
+    if (nx_remap_base) ((void (*)(ThreadExceptionDump*))((u64)__libnx_exception_handler - text_base() + nx_remap_base))(&c);
+    return NULL;
+}
+void nx_crash_test(void) { const char* e = getenv("NX_CRASH_TEST"); pthread_t t; if (e) pthread_create(&t, NULL, crash_test, (void*)e); }
 
 /* ---- the rest newlib leaves out ---- */
 long sysconf(int n)

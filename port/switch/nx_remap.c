@@ -18,6 +18,9 @@
 extern char _start[], __end__[];   /* the linker script's __start__ is a plain 0 */ extern Elf64_Dyn _DYNAMIC[];
 void __real___libnx_init(void* ctx, Handle main_thread, void* saved_lr);
 void nx_init_moved(void* ctx, Handle main_thread, void* saved_lr);
+/* In the first copy only: how far away the running one is. The system reports a crash to the place the loader
+ * started, so to the first copy, whose log was never opened: nx_posix.c passes it on. */
+__attribute__((section(".data"))) u64 nx_moved_by = 0;
 const char* nx_remap_note = "not tried"; u32 nx_remap_rc; u64 nx_remap_base;
 
 typedef struct { u32 magic, version, size, flags; struct { u32 off, size; } seg[3]; u32 bss, pad; } nro_header;
@@ -146,7 +149,7 @@ __attribute__((used)) void nx_remap(moved* m)
     }
     armICacheInvalidate((void*)at, ro);
     heap->Value[1] = src - h0;
-    m->delta = at - base;
+    m->delta = at - base; nx_moved_by = at - base;
 }
 __attribute__((used)) void nx_init_moved(void* ctx, Handle main_thread, void* saved_lr) { __real___libnx_init(ctx, main_thread, saved_lr); }
 

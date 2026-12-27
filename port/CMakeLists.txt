@@ -361,8 +361,8 @@ if(NINTENDO_SWITCH)
     endif()
     target_link_options(${PROJECT_NAME} PRIVATE
         -Wl,--wrap=__libnx_init -Wl,--wrap=pthread_create -Wl,--wrap=SDL_SetWindowSize
-        -Wl,--wrap=svcSleepThread -Wl,--wrap=svcWaitProcessWideKeyAtomic -Wl,--wrap=fsFileRead -Wl,--wrap=nv50_ir_generate_code -Wl,--wrap=_debug_vprintf -Wl,--wrap=_ZN7nv50_ir7Program10emitBinaryEP17nv50_ir_prog_info
-        -Wl,--wrap=st_get_program_binary_driver_sha1 -Wl,--wrap=nvMapCreate -Wl,--wrap=nvAddressSpaceCreate)
+        -Wl,--wrap=svcSleepThread -Wl,--wrap=svcWaitProcessWideKeyAtomic -Wl,--wrap=fsFileRead -Wl,--wrap=fsFileWrite -Wl,--wrap=nv50_ir_generate_code -Wl,--wrap=_debug_vprintf -Wl,--wrap=_ZN7nv50_ir7Program10emitBinaryEP17nv50_ir_prog_info
+        -Wl,--wrap=st_get_program_binary_driver_sha1 -Wl,--wrap=nvMapCreate -Wl,--wrap=nvAddressSpaceCreate -Wl,--wrap=abort)
     # The few files of the graphics driver that patches/mesa-nouveau.diff changes; linked ahead of
     # the same ones in portlibs' libEGL.a (same Mesa tag, same structure layouts).
     get_filename_component(MESA "${CMAKE_CURRENT_SOURCE_DIR}/../tools/src/mesa" ABSOLUTE)

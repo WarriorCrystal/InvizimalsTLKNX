@@ -16,6 +16,7 @@
  * - Hangs: 10 s (NX_HANG_S) without a frame and the log says where every thread is.
  */
 #include <switch.h>
+#include <malloc.h>
 #include <sys/iosupport.h>
 #include <fcntl.h>
 #include <pthread.h>
@@ -45,6 +46,8 @@ static void put(const char* p, size_t n)
     pthread_mutex_unlock(&s_ring_mu);
 }
 static void say(const char* l) { put(l, strlen(l)); }
+void nx_log_say(const char* l) { say(l); }   /* no stdio: for the crash report */
+void nx_log_card(void) { nx_log_sync(); if (s_fd >= 0) fsync(s_fd); }
 static int dev_open(struct _reent* r, void* f, const char* path, int flags, int mode) { (void)r; (void)f; (void)path; (void)flags; (void)mode; return 0; }
 static int dev_close(struct _reent* r, void* f) { (void)r; (void)f; return 0; }
 static ssize_t dev_write(struct _reent* r, void* f, const char* p, size_t n) { (void)r; (void)f; put(p, n); return (ssize_t)n; }
@@ -72,11 +75,66 @@ static u32 s_gpu_was, s_gpu_want, s_mem_was; static int s_mem_1600; static int s
 /* Loading: much read from the card, and for a moment after (it is being unpacked). */
 static volatile u64 s_io;
 Result __real_fsFileRead(FsFile* f, s64 off, void* buf, u64 n, u32 opt, u64* got);
+/* While the system fills a buffer from the card (or writes one to it), the buffer's whole pages are lent to it:
+ * any other thread that touches them faults. The guest's threads and the renderer, which looks at textures in
+ * guest memory while a level or a movie streams in, know nothing of that (update 42: closed as the opening movie
+ * began). So nothing in the guest's window is ever lent; it goes through blocks of our own. The emulator lends nothing
+ * and cannot show the fault. */
+#define IO_BLOCK (1u << 20)
+#define IO_N 4
+static u8* s_iob[IO_N]; static int s_iob_used[IO_N];
+static volatile u32 s_io_through;
+static int io_take(void)
+{
+    for (;;) {
+        for (int i = 0; i < IO_N; i++) if (!__atomic_exchange_n(&s_iob_used[i], 1, __ATOMIC_ACQUIRE)) {
+            if (s_iob[i] || (s_iob[i] = (u8*)memalign(0x1000, IO_BLOCK))) return i;
+            __atomic_store_n(&s_iob_used[i], 0, __ATOMIC_RELEASE); return -1;
+        }
+        svcSleepThread(200000);
+    }
+}
+static void io_give(int i) { __atomic_store_n(&s_iob_used[i], 0, __ATOMIC_RELEASE); }
+/* Only what is there to be read or written: anything else keeps the system's own error. */
+static int io_guest(const void* p, u64 n, u32 perm)
+{
+    if (!n || !nx_vm_owns((uintptr_t)p)) return 0;
+    for (u64 at = (u64)p; at < (u64)p + n;) {
+        MemoryInfo mi; u32 pi;
+        if (R_FAILED(svcQueryMemory(&mi, &pi, at)) || (mi.perm & perm) != perm) return 0;
+        at = mi.addr + mi.size;
+    }
+    return 1;
+}
 Result __wrap_fsFileRead(FsFile* f, s64 off, void* buf, u64 n, u32 opt, u64* got)
 {
-    const Result r = __real_fsFileRead(f, off, buf, n, opt, got);
-    if (R_SUCCEEDED(r) && got) __atomic_fetch_add(&s_io, *got, __ATOMIC_RELAXED);
+    int b = -1; Result r = 0; u64 have = 0;
+    if (io_guest(buf, n, Perm_Rw) && (b = io_take()) >= 0) {
+        while (have < n) {
+            const u64 want = n - have < IO_BLOCK ? n - have : IO_BLOCK; u64 g = 0;
+            r = __real_fsFileRead(f, off + (s64)have, s_iob[b], want, opt, &g);
+            if (R_FAILED(r)) break;
+            memcpy((u8*)buf + have, s_iob[b], g); have += g;
+            if (g < want) break;
+        }
+        io_give(b); s_io_through++;
+        if (R_FAILED(r) && have) r = 0;   /* a part came: the caller asks for the rest and gets the error then */
+        if (got) *got = have;
+    } else { u64 g = 0; r = __real_fsFileRead(f, off, buf, n, opt, &g); if (got) *got = g; have = g; }
+    if (R_SUCCEEDED(r)) __atomic_fetch_add(&s_io, have, __ATOMIC_RELAXED);
     return r;
+}
+Result __real_fsFileWrite(FsFile* f, s64 off, const void* buf, u64 n, u32 opt);
+Result __wrap_fsFileWrite(FsFile* f, s64 off, const void* buf, u64 n, u32 opt)
+{
+    int b;
+    if (!io_guest(buf, n, Perm_R) || (b = io_take()) < 0) return __real_fsFileWrite(f, off, buf, n, opt);
+    Result r = 0;
+    for (u64 at = 0; at < n && R_SUCCEEDED(r);) {
+        const u64 k = n - at < IO_BLOCK ? n - at : IO_BLOCK;
+        memcpy(s_iob[b], (const u8*)buf + at, k); r = __real_fsFileWrite(f, off + (s64)at, s_iob[b], k, opt); at += k;
+    }
+    io_give(b); return r;
 }
 volatile int nx_loading;   /* nx_test.c leaves these seconds out */
 static int loading(void)   /* asked every 100 ms */

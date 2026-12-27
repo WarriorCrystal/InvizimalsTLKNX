@@ -1,0 +1,27 @@
+{
+ "comment": "Starting points reached only through computed branches, seen by SPU_INTERP_STATS=1 while playing (LS addresses). Without them the code runs in the interpreter.",
+ "jobmod_9936a9a1c359": [
+  "0x16FC0",
+  "0x15860",
+  "0x165A8",
+  "0x154A0",
+  "0x17A68",
+  "0x15B98",
+  "0x0B178",
+  "0x0AE70",
+  "0x1E0E8"
+ ],
+ "jobmod_5f3feee35d8b": [
+  "0x0DFB8",
+  "0x0CED8",
+  "0x0D608",
+  "0x0A9F8",
+  "0x1B75C",
+  "0x19118",
+  "0x0D7B4"
+ ],
+ "jobmod_aae670ee53a2": [
+  "0x04790",
+  "0x04190"
+ ]
+}

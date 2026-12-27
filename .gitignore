@@ -1,0 +1,25 @@
+# Made by build.ps1: toolchains, what comes from your disc and firmware, the recompiled code, build output
+/tools/
+/work/
+/game/
+/exe/
+/firmware/
+/firmware_lift/
+/story/
+/arena/
+/port/spu/
+/port/firmware_lle_binds.inc
+/build/
+/dist/
+__pycache__/
+
+# Never commit game files, firmware or console keys
+*.iso
+*.PUP
+*.elf
+*.self
+*.sprx
+*.prx
+*.keys
+*.nro
+*.nsp

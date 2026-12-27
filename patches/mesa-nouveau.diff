@@ -1,0 +1,633 @@
+diff --git a/src/gallium/drivers/nouveau/nouveau_fence.c b/src/gallium/drivers/nouveau/nouveau_fence.c
+index a830f81..a85195f 100644
+--- a/src/gallium/drivers/nouveau/nouveau_fence.c
++++ b/src/gallium/drivers/nouveau/nouveau_fence.c
+@@ -20,6 +20,10 @@
+  * OTHER DEALINGS IN THE SOFTWARE.
+  */
+ 
++#ifdef __SWITCH__
++#include <switch.h>
++#include "nx_gm20b.h"
++#endif
+ #include "nouveau_screen.h"
+ #include "nouveau_winsys.h"
+ #include "nouveau_fence.h"
+@@ -211,6 +215,14 @@ nouveau_fence_wait(struct nouveau_fence *fence, struct pipe_debug_callback *debu
+       if (!spins)
+          NOUVEAU_DRV_STAT(screen, any_non_kernel_fence_sync_count, 1);
+       spins++;
++#ifdef __SWITCH__
++      if (spins > 200) {   /* a long one: let the core go */
++         const uint64_t t0 = armGetSystemTick();
++         const uint32_t n = spins - 200;   /* 40 us, and from the fourth on more: up to 150 us */
++         svcSleepThread(n < 4 ? 40000 : n < 12 ? 40000 + (n - 3) * 12000 : 150000);
++         nx_fence_ns += armTicksToNs(armGetSystemTick() - t0);
++      }
++#endif
+ #ifdef PIPE_OS_UNIX
+       if (!(spins % 8)) /* donate a few cycles */
+          sched_yield();
+diff --git a/src/gallium/drivers/nouveau/nvc0/nvc0_context.c b/src/gallium/drivers/nouveau/nvc0/nvc0_context.c
+index 5f184e5..01d1c71 100644
+--- a/src/gallium/drivers/nouveau/nvc0/nvc0_context.c
++++ b/src/gallium/drivers/nouveau/nvc0/nvc0_context.c
+@@ -25,6 +25,7 @@
+ #include "util/u_upload_mgr.h"
+ 
+ #include "nvc0/nvc0_context.h"
++#include "nx_gm20b.h"
+ #include "nvc0/nvc0_screen.h"
+ #include "nvc0/nvc0_resource.h"
+ 
+@@ -234,6 +235,8 @@ nvc0_default_kick_notify(struct nouveau_pushbuf *push)
+    struct nvc0_screen *screen = push->user_priv;
+ 
+    if (screen) {
++      if (nx_gpu_have & NX_GPU_TILES)
++         PUSH_DATA(push, NVC0_FIFO_PKHDR_IL(SUBC_3D(0x0f80), 0));   /* the fence must see the tiles drawn; reserved room (rsvd_kick) */
+       nouveau_fence_next(&screen->base);
+       nouveau_fence_update(&screen->base, true);
+       if (screen->cur_ctx)
+@@ -504,6 +507,7 @@ nvc0_create(struct pipe_screen *pscreen, void *priv, unsigned ctxflags)
+       nvc0->dirty_cp |= NVC0_NEW_CP_SAMPLERS;
+    }
+ 
++   nx_gm20b_init(nvc0);
+    return pipe;
+ 
+ out_err:
+diff --git a/src/gallium/drivers/nouveau/nvc0/nvc0_miptree.c b/src/gallium/drivers/nouveau/nvc0/nvc0_miptree.c
+index c897e4e..c2b5acf 100644
+--- a/src/gallium/drivers/nouveau/nvc0/nvc0_miptree.c
++++ b/src/gallium/drivers/nouveau/nvc0/nvc0_miptree.c
+@@ -28,6 +28,7 @@
+ #include "util/u_inlines.h"
+ #include "util/format/u_format.h"
+ 
++#include "nx_gm20b.h"
+ #include "nvc0/nvc0_context.h"
+ #include "nvc0/nvc0_resource.h"
+ 
+@@ -108,11 +109,18 @@ nvc0_mt_choose_storage_type(struct nv50_miptree *mt, bool compressed)
+          }
+          break;
+       case 32:
++         if (compressed && !ms && nx_rt_comp && mt->base.base.last_level == 0 &&
++             mt->base.base.target == PIPE_TEXTURE_2D &&   /* the window's are RECT: the display cannot read these */
++             mt->base.base.width0 >= 640 && mt->base.base.height0 >= 360 &&
++             (mt->base.base.bind & PIPE_BIND_RENDER_TARGET) &&
++             !(mt->base.base.bind & (PIPE_BIND_DISPLAY_TARGET | PIPE_BIND_SCANOUT | PIPE_BIND_SHARED))) {
++            tile_flags = 0xdb;
++         } else
+          if (compressed && ms) {
+             switch (ms) {
+                /* This one makes things blurry:
+             case 0: tile_flags = 0xdb; break;
+-               */
++               (colour reduction was left on: nx_gm20b.c turns it off) */
+             case 1: tile_flags = 0xdd; break;
+             case 2: tile_flags = 0xdf; break;
+             case 3: tile_flags = 0xe4; break;
+@@ -358,6 +366,8 @@ nvc0_miptree_create(struct pipe_screen *pscreen,
+       pt->flags |= NOUVEAU_RESOURCE_FLAG_LINEAR;
+ 
+    bo_config.nvc0.memtype = nvc0_mt_choose_storage_type(mt, compressed);
++   if (util_format_is_depth_or_stencil(pt->format))
++      nx_zcull_addr = ~0ull;   /* it may land where a depth surface was */
+ 
+    if (!nvc0_miptree_init_ms_mode(mt)) {
+       FREE(mt);
+diff --git a/src/gallium/drivers/nouveau/nvc0/nvc0_program.c b/src/gallium/drivers/nouveau/nvc0/nvc0_program.c
+index 4cbe3cb..2f4d051 100644
+--- a/src/gallium/drivers/nouveau/nvc0/nvc0_program.c
++++ b/src/gallium/drivers/nouveau/nvc0/nvc0_program.c
+@@ -850,6 +850,13 @@ nvc0_program_upload(struct nvc0_context *nvc0, struct nvc0_program *prog)
+             return false;
+          }
+ 
++         /* A draw being set up has already listed the old segment, without a hold on
++          * it: any flush from here on frees it, and the draw would then use freed
++          * memory (the heap gets damaged). List the new one instead. */
++         nouveau_bufctx_reset(nvc0->bufctx_3d, NVC0_BIND_3D_TEXT);
++         BCTX_REFN_bo(nvc0->bufctx_3d, 3D_TEXT,
++                      NV_VRAM_DOMAIN(&screen->base) | NOUVEAU_BO_RD, screen->text);
++
+          /* Re-upload the builtin function into the new code segment. */
+          nvc0_program_library_upload(nvc0);
+       }
+diff --git a/src/gallium/drivers/nouveau/nvc0/nvc0_screen.c b/src/gallium/drivers/nouveau/nvc0/nvc0_screen.c
+index 5fa47ec..3c9d2ef 100644
+--- a/src/gallium/drivers/nouveau/nvc0/nvc0_screen.c
++++ b/src/gallium/drivers/nouveau/nvc0/nvc0_screen.c
+@@ -32,6 +32,8 @@
+ 
+ #include "nvc0/nvc0_context.h"
+ #include "nvc0/nvc0_screen.h"
++#include <stdio.h>
++#include <stdlib.h>
+ 
+ #include "nvc0/mme/com9097.mme.h"
+ #include "nvc0/mme/com90c0.mme.h"
+@@ -881,6 +883,9 @@ nvc0_screen_resize_text_area(struct nvc0_screen *screen, uint64_t size)
+    if (ret)
+       return ret;
+ 
++   if (screen->text)
++      fprintf(stderr, "[nv] shader code area full: %u KB -> %u KB\n", (unsigned)(screen->text->size >> 10), (unsigned)(size >> 10));
++
+    /* Make sure that the pushbuf has acquired a reference to the old text
+     * segment, as it may have commands that will reference it.
+     */
+@@ -1290,7 +1295,9 @@ nvc0_screen_create(struct nouveau_device *dev)
+ 
+    nvc0_magic_3d_init(push, screen->eng3d->oclass);
+ 
+-   ret = nvc0_screen_resize_text_area(screen, 1 << 19);
++   /* Room for every shader of the game at once (about 1 MB): starting at Mesa's 512 KB the area
++    * was replaced in the middle of play, all shaders loaded again. NX_TEXT_KB: for tests. */
++   ret = nvc0_screen_resize_text_area(screen, getenv("NX_TEXT_KB") ? strtoul(getenv("NX_TEXT_KB"), NULL, 0) << 10 : 1 << 22);
+    if (ret)
+       FAIL_SCREEN_INIT("Error allocating TEXT area: %d\n", ret);
+ 
+diff --git a/src/gallium/drivers/nouveau/nvc0/nvc0_state_validate.c b/src/gallium/drivers/nouveau/nvc0/nvc0_state_validate.c
+index 48d81f1..ad54b0b 100644
+--- a/src/gallium/drivers/nouveau/nvc0/nvc0_state_validate.c
++++ b/src/gallium/drivers/nouveau/nvc0/nvc0_state_validate.c
+@@ -4,6 +4,7 @@
+ #include "util/u_viewport.h"
+ 
+ #include "nvc0/nvc0_context.h"
++#include "nx_gm20b.h"
+ 
+ #if 0
+ static void
+@@ -201,6 +202,7 @@ nvc0_validate_fb(struct nvc0_context *nvc0)
+    unsigned nr_cbufs = fb->nr_cbufs;
+    bool serialize = false;
+ 
++   nx_gm20b_modes(nvc0);
+    nouveau_bufctx_reset(nvc0->bufctx_3d, NVC0_BIND_3D_FB);
+ 
+    BEGIN_NVC0(push, NVC0_3D(SCREEN_SCISSOR_HORIZ), 2);
+@@ -287,6 +289,8 @@ nvc0_validate_fb(struct nvc0_context *nvc0)
+                 (sf->base.u.tex.first_layer + sf->depth));
+       BEGIN_NVC0(push, NVC0_3D(ZETA_BASE_LAYER), 1);
+       PUSH_DATA (push, sf->base.u.tex.first_layer);
++      nx_gm20b_depth_bound(nvc0, mt->base.address + sf->offset, sf->width, sf->height,
++                           mt->ms_mode ? 0 : sf->base.u.tex.first_layer + sf->depth);
+ 
+       ms_mode = mt->ms_mode;
+ 
+@@ -610,7 +614,8 @@ nvc0_constbufs_validate(struct nvc0_context *nvc0)
+ 
+                BCTX_REFN(nvc0->bufctx_3d, 3D_CB(s, i), res, RD);
+ 
+-               nvc0->cb_dirty = 1; /* Force cache flush for UBO. */
++               if (!(nx_gpu_want & NX_GPU_FLOW) || !(res->base.flags & PIPE_RESOURCE_FLAG_MAP_COHERENT))
++                  nvc0->cb_dirty = 1; /* Force cache flush for UBO. */
+                res->cb_bindings[s] |= 1 << i;
+ 
+                if (i == 0)
+diff --git a/src/gallium/drivers/nouveau/nvc0/nvc0_surface.c b/src/gallium/drivers/nouveau/nvc0/nvc0_surface.c
+index 538effd..bea1ea2 100644
+--- a/src/gallium/drivers/nouveau/nvc0/nvc0_surface.c
++++ b/src/gallium/drivers/nouveau/nvc0/nvc0_surface.c
+@@ -32,6 +32,7 @@
+ #include "os/os_thread.h"
+ 
+ #include "nvc0/nvc0_context.h"
++#include "nx_gm20b.h"
+ #include "nvc0/nvc0_resource.h"
+ 
+ #include "nv50/g80_defs.xml.h"
+@@ -206,6 +207,9 @@ nvc0_resource_copy_region(struct pipe_context *pipe,
+    bool m2mf;
+    unsigned dst_layer = dstz, src_layer = src_box->z;
+ 
++   if (util_format_is_depth_or_stencil(dst->format))
++      nx_gm20b_depth_written(nvc0);
++
+    if (dst->target == PIPE_BUFFER && src->target == PIPE_BUFFER) {
+       nouveau_copy_buffer(&nvc0->base,
+                           nv04_resource(dst), dstx,
+@@ -677,7 +681,7 @@ nvc0_clear_depth_stencil(struct pipe_context *pipe,
+    if (!render_condition_enabled)
+       IMMED_NVC0(push, NVC0_3D(COND_MODE), nvc0->cond_condmode);
+ 
+-   nvc0->dirty_3d |= NVC0_NEW_3D_FRAMEBUFFER;
++   nx_gm20b_depth_written(nvc0);
+ }
+ 
+ void
+@@ -709,6 +713,8 @@ nvc0_clear(struct pipe_context *pipe, unsigned buffers,
+    }
+ 
+    if (buffers & PIPE_CLEAR_DEPTH) {
++      BEGIN_NVC0(push, SUBC_3D(0x0dbc), 1);   /* SET_ZCULL_DIR_FORMAT */
++      PUSH_DATA (push, (depth < 0.5) | (depth == 0.0 || depth == 1.0) << 16);
+       BEGIN_NVC0(push, NVC0_3D(CLEAR_DEPTH), 1);
+       PUSH_DATA (push, fui(depth));
+       mode |= NVC0_3D_CLEAR_BUFFERS_Z;
+@@ -1590,6 +1596,8 @@ nvc0_blit(struct pipe_context *pipe, const struct pipe_blit_info *info)
+    struct nouveau_pushbuf *push = nvc0->base.pushbuf;
+    bool eng3d = false;
+ 
++   if (util_format_is_depth_or_stencil(info->dst.resource->format))
++      nx_gm20b_depth_written(nvc0);
+    if (info->src.box.width == 0 || info->src.box.height == 0 ||
+        info->dst.box.width == 0 || info->dst.box.height == 0) {
+       pipe_debug_message(&nvc0->base.debug, ERROR,
+diff --git a/src/gallium/drivers/nouveau/nvc0/nvc0_tex.c b/src/gallium/drivers/nouveau/nvc0/nvc0_tex.c
+index 8cb9776..6ac96f4 100644
+--- a/src/gallium/drivers/nouveau/nvc0/nvc0_tex.c
++++ b/src/gallium/drivers/nouveau/nvc0/nvc0_tex.c
+@@ -20,6 +20,7 @@
+  * OTHER DEALINGS IN THE SOFTWARE.
+  */
+ 
++#include "nx_gm20b.h"
+ #include "nvc0/nvc0_context.h"
+ #include "nvc0/nvc0_resource.h"
+ #include "nvc0/gm107_texture.xml.h"
+@@ -577,6 +578,8 @@ nve4_validate_tic(struct nvc0_context *nvc0, unsigned s)
+          BEGIN_NVC0(push, NVC0_3D(TEX_CACHE_CTL), 1);
+          PUSH_DATA (push, (tic->id << 4) | 1);
+       }
++      if ((nx_gpu_have & NX_GPU_TILES) && (res->status & NOUVEAU_BUFFER_STATUS_GPU_WRITING))
++         IMMED_NVC0(push, SUBC_3D(0x0f7c), 0);   /* draw the pending tiles first */
+       nvc0->screen->tic.lock[tic->id / 32] |= 1 << (tic->id % 32);
+ 
+       res->status &= ~NOUVEAU_BUFFER_STATUS_GPU_WRITING;
+diff --git a/src/gallium/drivers/nouveau/nvc0/nvc0_transfer.c b/src/gallium/drivers/nouveau/nvc0/nvc0_transfer.c
+index 74ce56a..b35eae4 100644
+--- a/src/gallium/drivers/nouveau/nvc0/nvc0_transfer.c
++++ b/src/gallium/drivers/nouveau/nvc0/nvc0_transfer.c
+@@ -2,6 +2,9 @@
+ #include "util/format/u_format.h"
+ 
+ #include "nvc0/nvc0_context.h"
++#include "nx_gm20b.h"
++
++int nx_tex_pool = 1;   /* TEX_POOL=0: a block per upload, as before */
+ 
+ struct nvc0_transfer {
+    struct pipe_transfer base;
+@@ -9,6 +12,7 @@ struct nvc0_transfer {
+    uint32_t nblocksx;
+    uint16_t nblocksy;
+    uint16_t nlayers;
++   struct nouveau_mm_allocation *mm;   /* the staging memory is a part of a kept block */
+ };
+ 
+ static void
+@@ -434,6 +438,15 @@ nvc0_miptree_transfer_map(struct pipe_context *pctx,
+ 
+    size = tx->base.layer_stride;
+ 
++   /* What is only written goes through the screen's kept blocks. A block of its own costs several calls into the
++    * system to make and to free again (0.5 to 0.8 ms on the Switch, whatever the size), and a level that streams
++    * its textures in sends 30 to 60 levels of detail a frame. */
++   if (!(usage & PIPE_TRANSFER_READ) && nx_tex_pool && size * tx->nlayers <= (1 << 20)) {
++      uint32_t at = 0;
++      tx->mm = nouveau_mm_allocate(nvc0->screen->base.mm_GART, size * tx->nlayers, &tx->rect[1].bo, &at);
++      tx->rect[1].base = at;
++      ret = !tx->rect[1].bo;
++   } else
+    ret = nouveau_bo_new(dev, NOUVEAU_BO_GART | NOUVEAU_BO_MAP, 0,
+                         size * tx->nlayers, NULL, &tx->rect[1].bo);
+    if (ret) {
+@@ -469,7 +482,7 @@ nvc0_miptree_transfer_map(struct pipe_context *pctx,
+ 
+    if (tx->rect[1].bo->map) {
+       *ptransfer = &tx->base;
+-      return tx->rect[1].bo->map;
++      return (uint8_t *)tx->rect[1].bo->map + tx->rect[1].base;
+    }
+ 
+    if (usage & PIPE_TRANSFER_READ)
+@@ -477,16 +490,20 @@ nvc0_miptree_transfer_map(struct pipe_context *pctx,
+    if (usage & PIPE_TRANSFER_WRITE)
+       flags |= NOUVEAU_BO_WR;
+ 
++   if (tx->mm)
++      flags = 0;   /* its neighbours may be in use: nothing to wait for, this part is free */
+    ret = nouveau_bo_map(tx->rect[1].bo, flags, nvc0->screen->base.client);
+    if (ret) {
+       pipe_resource_reference(&tx->base.resource, NULL);
++      if (tx->mm)
++         nouveau_mm_free(tx->mm);
+       nouveau_bo_ref(NULL, &tx->rect[1].bo);
+       FREE(tx);
+       return NULL;
+    }
+ 
+    *ptransfer = &tx->base;
+-   return tx->rect[1].bo->map;
++   return (uint8_t *)tx->rect[1].bo->map + tx->rect[1].base;
+ }
+ 
+ void
+@@ -506,6 +523,8 @@ nvc0_miptree_transfer_unmap(struct pipe_context *pctx,
+    }
+ 
+    if (tx->base.usage & PIPE_TRANSFER_WRITE) {
++      if (util_format_is_depth_or_stencil(mt->base.base.format))
++         nx_gm20b_depth_written(nvc0);
+       for (i = 0; i < tx->nlayers; ++i) {
+          nvc0->m2mf_copy_rect(nvc0, &tx->rect[0], &tx->rect[1],
+                               tx->nblocksx, tx->nblocksy);
+@@ -518,6 +537,10 @@ nvc0_miptree_transfer_unmap(struct pipe_context *pctx,
+       NOUVEAU_DRV_STAT(&nvc0->screen->base, tex_transfers_wr, 1);
+ 
+       /* Allow the copies above to finish executing before freeing the source */
++      if (tx->mm) {
++         nouveau_fence_work(nvc0->screen->base.fence.current, nouveau_mm_free_work, tx->mm);
++         nouveau_bo_ref(NULL, &tx->rect[1].bo);   /* the block itself stays */
++      } else
+       nouveau_fence_work(nvc0->screen->base.fence.current,
+                          nouveau_fence_unref_bo, tx->rect[1].bo);
+    } else {
+diff --git a/src/gallium/drivers/nouveau/nvc0/nvc0_vbo.c b/src/gallium/drivers/nouveau/nvc0/nvc0_vbo.c
+index 92bd7eb..0f5012d 100644
+--- a/src/gallium/drivers/nouveau/nvc0/nvc0_vbo.c
++++ b/src/gallium/drivers/nouveau/nvc0/nvc0_vbo.c
+@@ -29,6 +29,7 @@
+ #include "translate/translate.h"
+ 
+ #include "nvc0/nvc0_context.h"
++#include "nx_gm20b.h"
+ #include "nvc0/nvc0_query_hw.h"
+ #include "nvc0/nvc0_resource.h"
+ 
+@@ -1009,7 +1010,15 @@ nvc0_draw_vbo(struct pipe_context *pipe, const struct pipe_draw_info *info)
+ 
+    push->kick_notify = nvc0_draw_vbo_kick_notify;
+ 
+-   for (s = 0; s < 5 && !nvc0->cb_dirty; ++s) {
++   static unsigned nx_seen = ~0u;
++   const bool nx_flow = nx_gpu_want & NX_GPU_FLOW;
++   if (nx_flow && nx_seen != nx_cb_epoch) {
++      nx_seen = nx_cb_epoch;
++      nvc0->cb_dirty = true;
++      PUSH_SPACE(push, 1);
++      IMMED_NVC0(push, NVC0_3D(TEX_CACHE_CTL), 0);   /* buffer textures: all at once */
++   }
++   for (s = 0; s < 5 && !nvc0->cb_dirty && !nx_flow; ++s) {
+       if (nvc0->constbuf_coherent[s])
+          nvc0->cb_dirty = true;
+    }
+@@ -1021,7 +1030,7 @@ nvc0_draw_vbo(struct pipe_context *pipe, const struct pipe_draw_info *info)
+    }
+ 
+    for (s = 0; s < 5; ++s) {
+-      if (!nvc0->textures_coherent[s])
++      if (!nvc0->textures_coherent[s] || nx_flow)
+          continue;
+ 
+       PUSH_SPACE(push, nvc0->num_textures[s] * 2);
+@@ -1092,6 +1101,7 @@ nvc0_draw_vbo(struct pipe_context *pipe, const struct pipe_draw_info *info)
+ 
+ cleanup:
+    push->kick_notify = nvc0_default_kick_notify;
++   if (unlikely(nx_scan_on)) { nx_scan_verts += info->count * info->instance_count; nx_scan(push, 1); }
+ 
+    nvc0_release_user_vbufs(nvc0);
+ 
+diff --git a/src/gallium/drivers/nouveau/nvc0/nx_gm20b.c b/src/gallium/drivers/nouveau/nvc0/nx_gm20b.c
+new file mode 100644
+index 0000000..9f608db
+--- /dev/null
++++ b/src/gallium/drivers/nouveau/nvc0/nx_gm20b.c
+@@ -0,0 +1,194 @@
++#include "nvc0/nvc0_context.h"
++#include "nvc0/nvc0_screen.h"
++#include "nx_gm20b.h"
++#include <switch.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++volatile unsigned nx_gpu_want = NX_GPU_ZCULL | NX_GPU_FLOW;
++volatile unsigned nx_cb_epoch;
++unsigned nx_gpu_have;
++uint64_t nx_zcull_addr = ~0ull;
++int nx_rt_comp;
++unsigned long long nx_fence_ns;
++
++#define SET_ZCULL_DIR_FORMAT      0x0dbc
++#define SET_ZCULL_CRITERION       0x0dd8
++#define SET_ZCULL_REGION_SIZE_A   0x07c0
++#define SET_ZCULL_REGION_LOCATION 0x07e0
++#define CLEAR_ZCULL_REGION        0x12c8
++#define   CLEAR_CONSERVATIVE      0x19     /* depth and stencil: whatever comes may be visible */
++#define SET_ACTIVE_ZCULL_REGION   0x1590
++#define SET_ZCULL_REGION_FORMAT   0x15c8
++#define SET_ZCULL_PIXEL_OFFSET_A  0x15fc
++#define SET_ZCULL                 0x1968
++#define SET_REDUCE_COLOR_ENABLE   0x0d9c
++#define TILES_ENABLE              0x0f60
++#define TILES_SIZE                0x0f64
++#define TILES_BARRIER             0x0f7c
++#define TILES_FLUSH               0x0f80
++
++#define M1(m, v) do { BEGIN_NVC0(push, SUBC_3D(m), 1); PUSH_DATA(push, (v)); } while (0)
++
++/* The falcon writes a privileged register for us. It takes its time and reports nothing here:
++ * one at a time, with a pause (this is start-up). */
++static void
++hw_reg(struct nouveau_pushbuf *push, uint32_t reg, uint32_t value, uint32_t mask)
++{
++   PUSH_SPACE(push, 16);
++   M1(NV50_GRAPH_SERIALIZE, 0);
++   BEGIN_NVC0(push, SUBC_3D(0x3400), 3);
++   PUSH_DATA (push, 0);
++   PUSH_DATA (push, value);
++   PUSH_DATA (push, mask);
++   M1(0x2310, reg);
++   PUSH_KICK(push);
++   svcSleepThread(300000);
++}
++
++void
++nx_gm20b_init(struct nvc0_context *nvc0)
++{
++   static bool done;
++   struct nouveau_pushbuf *push = nvc0->base.pushbuf;
++   static const uint32_t tiles[][3] = {
++      { 0x418e40, 0x00000007, 0x0000000f }, { 0x418e58, 0x00000842, 0x0000ffff },
++      { 0x418e40, 0x00000070, 0x000000f0 }, { 0x418e58, 0x04f10000, 0xffff0000 },
++      { 0x418e40, 0x00000700, 0x00000f00 }, { 0x418e5c, 0x00000053, 0x0000ffff },
++      { 0x418e40, 0x00007000, 0x0000f000 }, { 0x418e5c, 0x00e90000, 0xffff0000 },
++      { 0x418e40, 0x00070000, 0x000f0000 }, { 0x418e60, 0x000000ea, 0x0000ffff },
++      { 0x418e40, 0x00700000, 0x00f00000 }, { 0x418e60, 0x00eb0000, 0xffff0000 },
++      { 0x418e40, 0x07000000, 0x0f000000 }, { 0x418e64, 0x00000208, 0x0000ffff },
++      { 0x418e40, 0x70000000, 0xf0000000 }, { 0x418e64, 0x02090000, 0xffff0000 },
++      { 0x418e44, 0x00000007, 0x0000000f }, { 0x418e68, 0x0000020a, 0x0000ffff },
++      { 0x418e44, 0x00000070, 0x000000f0 }, { 0x418e68, 0x020b0000, 0xffff0000 },
++      { 0x418e44, 0x00000700, 0x00000f00 }, { 0x418e6c, 0x00000644, 0x0000ffff },
++   };
++   if (done || nvc0->screen->base.class_3d < GM107_3D_CLASS)
++      return;
++   done = true;
++   push->rsvd_kick = 8;   /* the fence's five words and a tile flush */
++
++   if (nx_gpu_want & NX_GPU_TILES || nx_gpu_want >> 31)
++      for (unsigned i = 0; i < ARRAY_SIZE(tiles); i++)
++         hw_reg(push, tiles[i][0], tiles[i][1], tiles[i][2]);
++
++   PUSH_SPACE(push, 48);
++   /* colour "reduction" may drop low bits of near-equal colours: never wanted */
++   M1(SET_REDUCE_COLOR_ENABLE, 0);
++   /* How many warps of pixels may be under way: all the chip has, as deko3d sets it. Mesa leaves the
++    * default. Scheduling only: which pixels are drawn, and their order in the picture, stay. */
++   if (!getenv("NX_PS_WARPS") || atoi(getenv("NX_PS_WARPS"))) {
++      const nvioctl_gpu_characteristics *gc = nvGpuGetCharacteristics();
++      M1(0x1450 /* SET_PS_WARP_WATERMARKS */, 8 | (gc && gc->sm_arch_warp_count ? gc->sm_arch_warp_count : 128) << 16);
++   }
++   M1(SET_ZCULL, 0x11);
++   M1(SET_ZCULL_CRITERION, 5 | 0xffu << 24);
++   M1(TILES_ENABLE, 0);
++   if (nx_gpu_want & NX_GPU_TILES || nx_gpu_want >> 31) {
++      BEGIN_NVC0(push, SUBC_3D(TILES_SIZE), 4);
++      PUSH_DATA (push, 0x80 | 0x80 << 16);
++      PUSH_DATA (push, 0x00001109);
++      PUSH_DATA (push, 0x08080202);
++      PUSH_DATA (push, 0x00080001);
++      M1(0x1108, 0x1f);
++      M1(0x1134, 0);
++   }
++   PUSH_KICK(push);
++}
++
++void
++nx_gm20b_modes(struct nvc0_context *nvc0)
++{
++   struct nouveau_pushbuf *push = nvc0->base.pushbuf;
++   const unsigned want = nx_gpu_want & 3, diff = want ^ nx_gpu_have;
++   if (likely(!diff))
++      return;
++   PUSH_SPACE(push, 16);
++   M1(NV50_GRAPH_SERIALIZE, 0);
++   if (diff & NX_GPU_ZCULL) {
++      M1(SET_ACTIVE_ZCULL_REGION, want & NX_GPU_ZCULL ? 0 : 0x3f);
++      nx_zcull_addr = ~0ull;
++   }
++   if (diff & NX_GPU_TILES) {
++      M1(TILES_FLUSH, 0);
++      M1(TILES_ENABLE, !!(want & NX_GPU_TILES));
++   }
++   nx_gpu_have = want;
++}
++
++void
++nx_gm20b_depth_bound(struct nvc0_context *nvc0, uint64_t addr, unsigned w, unsigned h, unsigned layers)
++{
++   struct nouveau_pushbuf *push = nvc0->base.pushbuf;
++   static unsigned last_w, last_h;
++   if (!(nx_gpu_have & NX_GPU_ZCULL) || (addr == nx_zcull_addr && w == last_w && h == last_h))
++      return;
++   nx_zcull_addr = addr; last_w = w; last_h = h;
++   const nvioctl_zcull_info *zi = nvGpuGetZcullInfo();
++   const unsigned aw = DIV_ROUND_UP(w, zi->width_align_pixels) * zi->width_align_pixels;
++   const unsigned ah = DIV_ROUND_UP(h, zi->height_align_pixels) * zi->height_align_pixels;
++   const unsigned layer = DIV_ROUND_UP(aw * ah, zi->pixel_squares_by_aliquots);
++   PUSH_SPACE(push, 32);
++   if (layers != 1 || layer > zi->aliquot_total) {   /* does not fit: no region describes it */
++      M1(SET_ACTIVE_ZCULL_REGION, 0x3f);
++      return;
++   }
++   M1(SET_ACTIVE_ZCULL_REGION, 0);
++   BEGIN_NVC0(push, SUBC_3D(SET_ZCULL_REGION_LOCATION), 2);
++   PUSH_DATA (push, layer << 16);
++   PUSH_DATA (push, layer);
++   M1(SET_ZCULL_REGION_FORMAT, 2);
++   BEGIN_NVC0(push, SUBC_3D(SET_ZCULL_REGION_SIZE_A), 4);
++   PUSH_DATA (push, aw);
++   PUSH_DATA (push, ah);
++   PUSH_DATA (push, 1);
++   PUSH_DATA (push, 0);
++   BEGIN_NVC0(push, SUBC_3D(SET_ZCULL_PIXEL_OFFSET_A), 2);
++   PUSH_DATA (push, 0);
++   PUSH_DATA (push, 0);
++   M1(CLEAR_ZCULL_REGION, CLEAR_CONSERVATIVE);
++}
++
++void
++nx_gm20b_depth_written(struct nvc0_context *nvc0)
++{
++   nx_zcull_addr = ~0ull;
++   nvc0->dirty_3d |= NVC0_NEW_3D_FRAMEBUFFER;
++}
++
++/* NX_SCAN=<s>: every so many seconds, what the command stream of a frame is made of. Called after
++ * each draw (and by the fence): reads the words written since the last call. Going from one unit
++ * of the chip to another (3D, copy, 2D) makes it finish everything first, as SERIALIZE does. */
++int nx_scan_on; unsigned nx_scan_verts;
++static struct { unsigned draws, words, sw, sub[8], lost; } nx_sc;
++static struct { uint32_t k; unsigned n; } nx_mt[512];
++static void nx_count(uint32_t k, unsigned n) { unsigned i = (k * 2654435761u) >> 23; for (unsigned j = 0; j < 512; j++, i = (i + 1) & 511) { if (!nx_mt[i].n) nx_mt[i].k = k; if (nx_mt[i].k == k) { nx_mt[i].n += n; return; } } }
++void
++nx_scan(struct nouveau_pushbuf *push, int draw)
++{
++   static uint32_t *at; static unsigned last; static uint64_t t0; static unsigned f0;
++   extern unsigned g_gl_frames;
++   if (!nx_scan_on) return;
++   nx_sc.draws += draw;
++   if (!at || push->cur < at || push->cur - at > 65536) { nx_sc.lost++; at = push->cur; return; }
++   while (at < push->cur) {
++      const uint32_t h = *at++; const unsigned type = h >> 29, sub = h >> 13 & 7, n = h >> 16 & 0x1fff, m = (h & 0x1fff) << 2;
++      if (!h) continue;
++      if (type != 1 && type != 3 && type != 4 && type != 5) { nx_sc.lost++; at = push->cur; break; }
++      if (sub != last) { nx_sc.sw++; nx_count(0x80000000u | last << 4 | sub, 1); last = sub; }
++      nx_sc.sub[sub]++; nx_count(sub << 16 | m, 1);
++      if (type != 4) { nx_sc.words += n; at += n; }
++   }
++   at = push->cur;
++   const uint64_t t = armTicksToNs(armGetSystemTick());
++   if (!t0) { t0 = t; f0 = g_gl_frames; }
++   if (t - t0 < (uint64_t)nx_scan_on * 1000000000ull || g_gl_frames - f0 < 8) return;
++   const double f = g_gl_frames - f0;
++   fprintf(stderr, "[scan] a frame: %.0f draws, %.0f vertices, %.0f words, %.1f unit switches, lost %.1f\n", nx_sc.draws / f, nx_scan_verts / f, nx_sc.words / f, nx_sc.sw / f, nx_sc.lost / f);
++   for (unsigned i = 0; i < 512; i++) if (nx_mt[i].n >= f / 2) {
++      if (nx_mt[i].k >> 31) fprintf(stderr, "[scan] unit %u -> %u %.1f\n", nx_mt[i].k >> 4 & 7, nx_mt[i].k & 7, nx_mt[i].n / f);
++      else fprintf(stderr, "[scan] m %u:%04x %.1f\n", nx_mt[i].k >> 16, nx_mt[i].k & 0xffff, nx_mt[i].n / f); }
++   nx_scan_verts = 0; memset(&nx_sc, 0, sizeof nx_sc); memset(nx_mt, 0, sizeof nx_mt); t0 = t; f0 = g_gl_frames;
++}
+diff --git a/src/gallium/drivers/nouveau/nx_gm20b.h b/src/gallium/drivers/nouveau/nx_gm20b.h
+new file mode 100644
+index 0000000..73d643c
+--- /dev/null
++++ b/src/gallium/drivers/nouveau/nx_gm20b.h
+@@ -0,0 +1,31 @@
++/* Features of the Switch's GM20B this driver leaves off, each with a switch (nx_gpu_want, read
++ * whenever the framebuffer is bound, so they can be compared while running):
++ *  - NX_GPU_ZCULL: coarse depth culling, before a pixel is shaded or its depth read from memory;
++ *  - NX_GPU_TILES: the binning rasterizer ("tiled cache"), which draws tile by tile in the L2.
++ *  - NX_GPU_FLOW: no flush per draw. With a uniform buffer that is mapped persistent and coherent
++ *    the driver sends INVALIDATE_SHADER_CACHES before every draw: the chip runs dry and then
++ *    loads shaders and constants anew. Instead, once for each nx_cb_epoch: the application counts
++ *    it up before it draws with memory it has rewritten since the chip last read it.
++ * Register names: NVIDIA's published class header clb197.h; the order of use follows deko3d. */
++#ifndef NX_GM20B_H
++#define NX_GM20B_H
++#include <stdbool.h>
++#include <stdint.h>
++#define NX_GPU_ZCULL 1u
++#define NX_GPU_TILES 2u
++#define NX_GPU_FLOW 4u
++extern volatile unsigned nx_cb_epoch;
++extern volatile unsigned nx_gpu_want;   /* set by the application */
++extern unsigned nx_gpu_have;            /* what the channel is set to */
++extern uint64_t nx_zcull_addr;          /* depth surface the ZCULL region describes; ~0: none */
++extern int nx_rt_comp;                  /* compress 32-bit render targets (read at creation) */
++extern unsigned long long nx_fence_ns;  /* time spent waiting for the GPU */
++extern unsigned nx_scan_verts; extern int nx_scan_on;                  /* diagnosis: count what the command stream holds (seconds) */
++struct nouveau_pushbuf; void nx_scan(struct nouveau_pushbuf *push, int draw);
++struct nvc0_context; struct pipe_surface;
++void nx_gm20b_init(struct nvc0_context *nvc0);
++void nx_gm20b_modes(struct nvc0_context *nvc0);
++void nx_gm20b_depth_bound(struct nvc0_context *nvc0, uint64_t addr, unsigned w, unsigned h, unsigned layers);
++/* something other than drawing or clearing writes to a depth surface */
++void nx_gm20b_depth_written(struct nvc0_context *nvc0);
++#endif

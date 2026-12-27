@@ -613,7 +613,8 @@ static void pc_boot(int* argc, char*** argv)
         const DWORD n = GetModuleFileNameA(NULL, dir, MAX_PATH); char* s = n && n < MAX_PATH ? strrchr(dir, '\\') : NULL;
         if (!s) return;
         *s = 0; for (char* p = dir; *p; p++) if (*p == '\\') *p = '/';
-        snprintf(elf, sizeof elf, "%s/game/dev_bdvd/PS3_GAME/USRDIR/EBOOT.elf", dir);
+        const bool battle = strstr(GAME_TITLE, "Battle") != NULL;
+        snprintf(elf, sizeof elf, "%s/game/dev_bdvd/PS3_GAME/USRDIR/%s.elf", dir, battle ? "ARENA" : "EBOOT");
         if (GetFileAttributesA(elf) == INVALID_FILE_ATTRIBUTES) {
             MessageBoxA(NULL, "The game's files are missing: keep the whole pc folder together.", GAME_TITLE, MB_ICONERROR); ExitProcess(2); }
         SetCurrentDirectoryA(dir);
@@ -623,6 +624,10 @@ static void pc_boot(int* argc, char*** argv)
             { "GCM_PARK_GRACE_MS", "1000" }, { "ZOCC_SKIP", "1" }, { "FS_ALIAS", "DIALOG/EN/=DIALOG/UK/" }, { "PS3_PRIO_START_NAMES", "_cellsurMixer" },
         };
         for (auto& e : env) if (!getenv(e[0])) _putenv_s(e[0], e[1]);
+        if (battle && !getenv("PS3_BOOT_PATH")) {     /* as Story starts it */
+            _putenv_s("PS3_BOOT_PATH", "/dev_bdvd/PS3_GAME/USRDIR/ARENA.SELF");
+            _putenv_s("PS3_ARGV", "--exit_eboot;/dev_bdvd/PS3_GAME/USRDIR/STORY.SELF;--save_path;BLES00000_1");
+        }
         char p[MAX_PATH + 32];
         snprintf(p, sizeof p, "%s/dev_flash", dir); if (!getenv("PS3_DEV_FLASH")) _putenv_s("PS3_DEV_FLASH", p);
         snprintf(p, sizeof p, "%s/game/dev_bdvd/PS3_GAME", dir); if (!getenv("PS3_USRDIR_BASE")) _putenv_s("PS3_USRDIR_BASE", p);     /* the movies */

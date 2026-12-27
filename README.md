@@ -113,7 +113,7 @@ The build is one PowerShell command. It downloads its own tools into this folder
    - `-Clean`: redo every step (the downloaded tools are kept).
 
 3. **Answer one question.** Early on, RPCS3 opens and asks whether to install the firmware. Answer **Yes**; the build closes it when it's done.
-4. Wait. The first build takes roughly half an hour , plus about 2 GB of downloads and setting up the tools. Later builds skip the steps that are already done.
+4. Wait. The first build takes roughly half an hour, plus about 2 GB of downloads and setting up the tools. Later builds skip the steps that are already done.
 
 Everything the build produces is made from the game and the firmware. **Keep it to yourself; do not share it.** To remove it all, delete the folder.
 

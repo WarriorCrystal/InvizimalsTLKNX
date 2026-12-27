@@ -17,5 +17,5 @@ cmake -S port -B $B -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="
 cmake --build $B -j"${JOBS:-4}"
 E=$B/$N; [ ! -f $E.elf ] || E=$E.elf
 mkdir -p $D
-$T_/nacptool.exe --create "$T" "PC/Switch port" "1.0.0" $B/app.nacp
+$T_/nacptool.exe --create "$T" "PC/Switch port" "1.0.1" $B/app.nacp
 $T_/elf2nro.exe $E $D/$O.nro --nacp=$B/app.nacp --icon=game/icon.jpg

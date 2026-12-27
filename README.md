@@ -18,7 +18,6 @@ This repository contains **no game code or files, and no PS3 firmware**. It is a
 Known limits:
 
 - The game **hasn't been played from start to finish** yet. Though, all 29 levels load and draw, and battles have been tried in every arena.
-- **Movies are new on the Switch**: they play correctly in an emulator, but haven't been tried on a console yet.
 - **The Switch froze completely a few times during development** and had to be restarted by holding the power button. Every time, the port itself had raised the memory clock. It no longer does, but the cause isn't proven. Save when you can, and please report it if it happens to you.
 - **On Switch, some effects may cause a short hitch the first time they appear.** The build prepares most shaders ahead of time, not all of them. The rest are kept after their first use.
 - Only the European disc (**BLES00000**) works.

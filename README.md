@@ -100,7 +100,7 @@ The build is one PowerShell command. It downloads its own tools into this folder
 
 ### Steps
 
-1. Download this repository (Code → Download ZIP, or `git clone`) to a folder **without spaces in its path**, for example `C:\InvizimalsNX`.
+1. Download this repository (Code → Download ZIP, or `git clone`) to a folder **without spaces in its path**, for example `C:\InvizimalsTLKNX`.
 2. Open PowerShell in that folder and run:
 
    ```powershell

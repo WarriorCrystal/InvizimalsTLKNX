@@ -646,7 +646,7 @@ All 13 play, with sound: PC and Switch (the latter only in the emulator so far).
 - **Switch: the movie never opened its decoder**: libmixer's heap (0x50000000) was never mapped, there is no commit on a fault. `yz_heap_alloc` commits what it hands out.
 - **Switch: a core lost to waiting**: the player's display thread spins until a picture is due. `port/story_movie_wait.cpp` lets it sleep 1 ms a round (`MOVIE_SPIN=1`: as before): 100 % -> 4 % of a core.
 - **FFmpeg on the Switch**: `port/switch/ffmpeg.sh` builds just the MPEG-4 and MP3 decoders as static libraries (LGPL). The colour conversion has a NEON version, 9 -> 3 ms a picture in the emulator; decoding takes 3 ms there. The log has a line with both every 300 pictures.
-- **Checked**: the recorded sound against the file's (correlation 0.99 to 1.00, constant offset), pictures against the sound (within 0.08 s in 9 samples on the PC, not counting the device's buffer), the whole opening movie and on into the level, and Skip.
+- **Checked**: all 13, each played to its end (the others in the opening's place) and on into the level, PC and Eden. Every 256-sample block of sound equals the file's, but for the last 0.05 s after the first boss, where the player stops with the picture; pictures equal the file's. A capture's manifest notes the sound's position (`sound_blocks`): the picture is about 0.1 s ahead of what is heard, on both alike. Skip checked with the opening. The places in the story that start the other 12 were not played.
 
 ### The console freezes in Story too (2026-12-27, update 41)
 

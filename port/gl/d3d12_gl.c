@@ -22,6 +22,7 @@
 #include "win32_compat.h"
 #endif
 #include "d3d12_gl.h"
+#include "d3d12_gl_xlat.h"
 #include <stdio.h>
 #include <time.h>
 #include <stdlib.h>
@@ -529,7 +530,6 @@ static HRESULT dev_CreateRootSignature(ID3D12Device* dv, UINT m, const void* p, 
 
 /* ---- shader translation cache ----------------------------------------------------------------- */
 static uint64_t fnv(const void* p, size_t n, uint64_t h) { const uint8_t* b = (const uint8_t*)p; while (n--) { h ^= *b++; h *= 1099511628211ull; } return h; }
-#define XLAT_VERSION 1u
 typedef struct { uint64_t key; uint32_t len; uint32_t off; const char* base; } Ent;
 static Ent* s_ent; static uint32_t s_ent_cap, s_ent_n; static char s_cache_path[512];
 static pthread_mutex_t s_cache_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -581,7 +581,7 @@ HRESULT D3DCompile(const void* src, SIZE_T len, const char* name, const void* de
     if (err) *err = NULL;
     *out = NULL;
     const int ps = target[0] == 'p';
-    uint64_t key = fnv(src, len, 14695981039346656037ull + XLAT_VERSION * 2654435761ull + (uint64_t)ps); if (!key) key = 1;
+    const uint64_t key = xlat_key(src, len, ps);
     pthread_mutex_lock(&s_cache_lock);
     cache_init();
     const Ent* e = ent_get(key);

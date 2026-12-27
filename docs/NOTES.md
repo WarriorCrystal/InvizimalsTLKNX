@@ -777,3 +777,13 @@ Only `spec_story.bin`, `prog_pack.bin` and `nv_pack.bin` differ from update 25. 
 - `spec_pick.py --copies=10 --worth=.5 --plain=<programs>`: several copies a program, each time the one that saves most. `runs/fpkall.sh` records all 29 levels, `runs/speccov.py <spec.bin>` says what a list covers. 236 copies instead of 163.
 - **Picture** (`runs/speccheckall.sh`, before two programs were taken out): 104,000 real draws of all levels made both ways, 99 % the same to the bit, nearly all others off by 1/255 in a few pixels. The two programs with more than that keep only their general copy (`--plain`: 3dc6568541ee9c3c, cc50bf211ae8a8be).
 - **Made-up input** (`SPEC_TEST=1`) shows large differences for some copies: where a highlight takes the logarithm of a negative number the original's pixel is invalid and black, though the highlight is multiplied by a constant 0; the copy has no highlight left and keeps the colour. `SPEC_TEST=2` (logarithms that are always numbers, on both sides) brings the copies with more than 0.05 % differing from about 27 to 5, three of them general ones.
+
+### Shaders from a list instead of from play (2026-12-27)
+
+The public build used to play every level and arena in four windows for about 15 minutes to collect the shaders for the console (`record.py`, gone now), and still met only 221 of the 278. Now `port/switch/shaders/recipe.txt` says where each one lies on the disc and with which settings the games draw with it, and `shader_recipe` (`port/gl/shader_recipe.c`) makes `glsl_pack.bin` from that in a second.
+
+- All shader programs of both games lie readable in `EBOOT.elf` and `ARENA.MPK`: 890 pixel and 197 vertex programs, of which the games were seen to use the ones listed.
+- The renderer and the tool make the text with the same code (`rsx_shader_text.h` in ps3recomp), as the caches go by the text's hash. Each line holds that hash; one that does not match stops the build.
+- **Checked**: the 278 are byte for byte those of the pack of update 44. The other 24 texts of that pack were copies of these under the names of older versions.
+- `ahead_story.bin` (which textures a level draws with first: addresses, sizes, checksums) comes with the source too.
+- **A shader that is missing** is translated by the console when it first appears, as before. To add it: a PC build with `-DPORT_RSX_GL=ON`, `RSX_RECIPE=<file>` while playing, then `make_recipe.py`. `WINDOW_HIDDEN=1` runs without a window.

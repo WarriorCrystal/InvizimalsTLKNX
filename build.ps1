@@ -6,7 +6,7 @@ Builds Invizimals: The Lost Kingdom for PC and Switch from your own disc image a
   .\build.ps1 -Disc ... -Firmware ... -Keys path\to\prod.keys                        also the installable Switch NSP
 
 -Disc also takes the folder of a dumped disc (the one with PS3_GAME in it).
-Everything it downloads or makes stays in this folder: tools\ (toolchains), work\ (logs, recordings), game\, exe\,
+Everything it downloads or makes stays in this folder: tools\ (toolchains), work\ (logs), game\, exe\,
 firmware\, firmware_lift\ (what comes from your disc and firmware), story\, arena\, port\spu\ (the recompiled code), build\
 and dist\ (the results). Steps already done are skipped on the next run; -Clean redoes them all (tools\ is kept).
 #>
@@ -16,7 +16,6 @@ param(
     [ValidateSet('all', 'pc', 'switch')][string]$Target = 'all',
     [string]$Keys,
     [int]$Jobs = 0,
-    [switch]$SkipRecording,
     [switch]$Clean
 )
 $ErrorActionPreference = 'Stop'
@@ -266,25 +265,23 @@ if (-not (Test-Path $stamp) -or (Get-Content $stamp) -ne $id) {
 # ---------------------------------------------------------------------------------------------- build
 $CMake = Join-Path $Tools 'cmake\bin\cmake.exe'
 $U = $Root -replace '\\', '/'
-# One of the PC programs. $Gl: drawn with OpenGL, as on the Switch; those only record shaders.
-function BuildPc([string]$Game, [bool]$Gl) {
+function BuildPc([string]$Game) {
     $story = $Game -eq 'story'
-    $name = if ($Gl) { "gl-$Game" } else { $Game }
     $path = $env:PATH
     $env:PATH = "$Tools\python;$Tools\ninja;$Tools\llvm-mingw\bin;$env:SystemRoot\System32;$env:SystemRoot"
-    $a = @('-S', "$U/port", '-B', "$U/build/$name", '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_C_COMPILER=clang', '-DCMAKE_CXX_COMPILER=clang++',
+    $a = @('-S', "$U/port", '-B', "$U/build/$Game", '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_C_COMPILER=clang', '-DCMAKE_CXX_COMPILER=clang++',
         "-DPORT_NAME=$(if ($story) { 'InvizimalsStory' } else { 'InvizimalsArena' })", "-DPORT_EDGE_ZLIB=$(if ($story) { 'ON' } else { 'OFF' })",
-        "-DPS3RECOMP_DIR=$U/tools/ps3recomp", "-DRECOMP_DIR=$U/$Game/$(if ($Gl) { 'recompiled_rc' } else { 'recompiled' })", "-DSPU_DIR=$U/$(if ($story) { 'port' } else { 'arena' })/spu",
-        '-DCMAKE_C_FLAGS=-D_WIN32_WINNT=0x0A00 -Wa,-mbig-obj', '-DCMAKE_CXX_FLAGS=-D_WIN32_WINNT=0x0A00 -Wa,-mbig-obj', "-DPORT_RSX_GL=$(if ($Gl) { 'ON' } else { 'OFF' })",
-        "-DPORT_WINDOWED=$(if ($Gl) { 'OFF' } else { 'ON' })", "-DPython3_EXECUTABLE=$U/tools/python/python.exe", '-DPS3RECOMP_FFMPEG_RUNTIME=ON', "-DPS3RECOMP_FFMPEG_INCLUDE_DIR=$U/tools/ffmpeg/include")
-    Run $CMake $a (Join-Path $Work "cmake_$name.log")
-    Run $CMake @('--build', "$U/build/$name", '-j', "$Jobs") (Join-Path $Work "build_$name.log")
+        "-DPS3RECOMP_DIR=$U/tools/ps3recomp", "-DRECOMP_DIR=$U/$Game/recompiled", "-DSPU_DIR=$U/$(if ($story) { 'port' } else { 'arena' })/spu",
+        '-DCMAKE_C_FLAGS=-D_WIN32_WINNT=0x0A00 -Wa,-mbig-obj', '-DCMAKE_CXX_FLAGS=-D_WIN32_WINNT=0x0A00 -Wa,-mbig-obj', '-DPORT_RSX_GL=OFF',
+        '-DPORT_WINDOWED=ON', "-DPython3_EXECUTABLE=$U/tools/python/python.exe", '-DPS3RECOMP_FFMPEG_RUNTIME=ON', "-DPS3RECOMP_FFMPEG_INCLUDE_DIR=$U/tools/ffmpeg/include")
+    Run $CMake $a (Join-Path $Work "cmake_$Game.log")
+    Run $CMake @('--build', "$U/build/$Game", '-j', "$Jobs") (Join-Path $Work "build_$Game.log")
     $env:PATH = $path
 }
 if ($Pc) {
     Step "Building for PC ($Jobs files at once)"
-    BuildPc 'story' $false
-    BuildPc 'arena' $false
+    BuildPc 'story'
+    BuildPc 'arena'
     Step 'Putting the PC version together in dist\pc'
     $d = Join-Path $Dist 'pc'
     New-Item -ItemType Directory -Force $d, (Join-Path $d 'firmware') | Out-Null
@@ -307,16 +304,16 @@ if ($Switch) {
         Step "Building for Switch: $g ($Jobs files at once)"
         Bash "JOBS=$Jobs bash port/switch/build.sh $g" (Join-Path $Work "build_switch-$g.log")
     }
-    if (-not $SkipRecording -and -not (Test-Path (Join-Path $Work 'pack\ahead_story.bin'))) {
-        Step 'Recording shaders and textures for the Switch'
-        BuildPc 'story' $true
-        BuildPc 'arena' $true
-        Write-Host '    The PC now plays every level and arena by itself, up to four windows at once, for about 15 minutes. Leave them alone.' -ForegroundColor Yellow
-        Run $Python @((Join-Path $Root 'scripts\record.py'), "$([Math]::Max(1, [Math]::Min(4, [int][Math]::Floor([Environment]::ProcessorCount / 3))))")
-    }
+    Step 'Preparing the shaders for the Switch'
+    $path = $env:PATH
+    $env:PATH = "$Tools\python;$Tools\ninja;$Tools\llvm-mingw\bin;$env:SystemRoot\System32;$env:SystemRoot"
+    Run $CMake @('-S', "$U/port/gl", '-B', "$U/build/recipe", '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_C_COMPILER=clang', '-DCMAKE_CXX_COMPILER=clang++') (Join-Path $Work 'cmake_recipe.log')
+    Run $CMake @('--build', "$U/build/recipe", '-j', "$Jobs", '--target', 'shader_recipe') (Join-Path $Work 'build_recipe.log')
+    $env:PATH = $path
+    Run (Join-Path $Root 'build\recipe\shader_recipe.exe') @((Join-Path $Root 'port\switch\shaders\recipe.txt'), (Join-Path $Bdvd 'PS3_GAME\USRDIR'), (Join-Path $Work 'glsl_pack.bin')) (Join-Path $Work 'shader_recipe.log')
     Step 'Putting the SD card folder together in dist\switch\sd'
     Copy-Item (Join-Path $Root 'port\switch\shaders\*.bin') $sd
-    if (Test-Path (Join-Path $Work 'pack')) { Copy-Item (Join-Path $Work 'pack\*.bin') $sd }
+    Copy-Item (Join-Path $Work 'glsl_pack.bin') $sd
     foreach ($f in 'libsre_image.bin', 'libspurs_jq_image.bin') { Copy-Item (Join-Path $Root "firmware_lift\$f") (Join-Path $sd 'firmware') }
     Run $Python @((Join-Path $Root 'scripts\link_tree.py'), (Join-Path $Fw 'dev_flash'), (Join-Path $sd 'dev_flash'))
     Run $Python @((Join-Path $Root 'scripts\link_tree.py'), $Bdvd, (Join-Path $sd 'game\dev_bdvd'), 'cache')

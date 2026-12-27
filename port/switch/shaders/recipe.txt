@@ -1,0 +1,609 @@
+# Which shaders the games use and where they lie on the disc; written by scripts/make_recipe.py, read by port/gl/shader_recipe.c.
+P E d1b93c 110 1:200,4:7,5:1,6:1,4b:10401 003b1a5153d5114b
+P E d0bcfc 150 1:200,2:1168,4:5,5:1 00420c4f2aebe828
+P E d743dc 230 5:1 007a7247c4124643
+P M 65f4220 10 3:10000,5:1 00b4d058e2d0d9d1
+P E e8f37c 550 1:200,5:1,6:1,3a:f,4b:10401 013e033da242aac5
+P E e3ebec 590 1:200,5:1,6:1,3a:f,4b:10401 0199dcdf29648aed
+P M 65ef920 160 5:1 041cbd7d2fa928d1
+V M 65f8820 1c0 0:1,1:1ff,2:b5 04a4e1fd893af7a4
+P M 65ee020 180 1:4,5:1 05741d923ef2c5a7
+P E d2e6cc 220 1:200,5:1,6:1,4b:10401 07a0aa6c2edfa0de
+P E e7bd8c 610 1:200,5:1,3a:f000f 0948ab8ba33f0ce4
+P E d236dc 40 1:200,4:5,5:1,6:1,4b:10401 0a0797e8c9dcd166
+V M 65f64a0 130 0:1,1:3f01,2:b5 0a2c8bec20ea0c4a
+P M 65f1920 220 0:40,2:12d0,5:1 0a86b117d45a4dd3
+V M 65fbb20 190 1:83,2:b5 0b349dcc857c1b13
+V E b5573c 110 1:303,2:b5 0b7c38e3f1a1b1be
+P E e3c9ac 500 1:200,5:1,6:1,3a:f,4b:10401 0bfc84e0f04088f3
+P E d1b28c 70 5:1 0c9e3157c562e0c3
+V E 8fc0bc 1b0 1:10f,2:b5 0e350841c80e0597
+V E 8e0a8c b0 1:1,2:b5 0ea26b2b2149b590
+V M 65f8820 1c0 1:1ff,2:b5 0f2f941d24efa05c
+V M 65f74a0 240 1:3ff,2:b5 0f39bf0190f72afa
+P E e3533c 700 5:1,6:1,3a:f000f,4b:10401 1091248435e9cd80
+P E d1026c 310 1:200,5:1,6:1,38:f00,4b:10401 10fe3beef6bd538d
+P E d8624c 200 1:200,5:1,6:1,4b:10401 1138ba2ee91e6f1f
+P E e0535c 1e0 1:200,5:1,6:1,4b:10401 1208154768cbd78c
+P E d898ec 160 1:200,5:1,6:1,4b:10401 1328d911e5e4c617
+V M 65fc9a0 60 1:109,2:b5 143270f1a737e63a
+P E d0a24c 1a0 1:200,5:1,6:1,38:f00,4b:10401 1573a9f99f724deb
+P M 65ede20 50 0:40,1:4,5:1 15802f0ef411b75c
+P M 65f3620 1a0 1:4,5:1 16ef12c20460c426
+V E 9108cc 220 1:30f,2:b5 19459adf67dd5af4
+V E a1330c 240 1:31f,2:b5 19ce8f4fc067516e
+P M 65ede20 50 0:40,5:1 1a49ae7474195431
+V M 65f8da0 310 1:3ff,2:b5 1adf64fe19daa3be
+P E d1f0bc 20 1:200,5:1,6:1,4b:10401 1c3a83ca4198a1f1
+P E fc52cc 4e0 1:200,5:1,6:1,3a:f,4b:10401 1c6cdf1b8f9a0e6d
+P E d1120c 160 1:200,2:12d0,5:1,6:1,4b:10401 1f33f0c4f8b60599
+P M 65ec7a0 50 0:40,3:10000,5:1 1f4b0c0914cdf580
+P E e3887c 670 1:200,5:1,6:1,3a:f000f,4b:10401 1f73b9c6b2ba9a3e
+V M 65f6920 60 0:1,1:109,2:b5 20c0f99144c8bd97
+P E d1ab7c 10 0:40,5:1 20f6ca66d3f1b715
+P E d8781c 100 5:1 214f7b0911f5bd82
+P E d82a1c 4c0 1:200,5:1,6:1,3a:f,4b:10401 2192d680b8f67be9
+P E e3533c 700 1:200,5:1,3a:f000f 21939beba39a9ca7
+V E 8e7a1c 20 1:3,2:b5 23c2d78e1b3075b3
+V M 65f9b20 e0 1:17f,2:b5 24af58dd83900f39
+P E d884cc 1a0 5:1,6:1,4b:10401 2554afa4e983928c
+P E d8624c 200 5:1,6:1,4b:10401 26cb6caea80045d8
+P E fc52cc 4e0 1:200,5:1,6:1,7:1,3a:f,4b:10401 27344d1e329e9c8c
+V M 65fc8a0 50 0:1,1:9,2:b5 275f371a95a86922
+P E e30a8c 680 5:1,6:1,3a:f000f,4b:10401 278ee61caa07afb6
+V M 65f9d20 d0 0:1,1:1,2:b5 27e22a524fe62178
+P E e30a8c 680 1:200,5:1,6:1,3a:f,4b:10401 284eb66b4619eec8
+P E d1ae8c 20 4:5,5:1 2875fa643687e891
+P E db01ac 2b0 0:40,1:200,5:1,3a:f 29dcde574c14a6d5
+P M 65ef920 160 1:4,5:1 2a15f5686589df5e
+P E e9658c 540 1:200,5:1,6:1,3a:f,4b:10401 2a60f0c4e5fc0ab1
+V M 65fae20 2a0 1:387,2:b5 2c47e67c0fedb179
+P E 100e5ec 3d0 1:200,5:1,6:1,4b:10401 2cccf99f9e4ca7da
+P E f9b5fc 5e0 1:200,5:1,6:1,3a:f,4b:10401 2d04e30e047f037f
+P E e450ac 540 1:200,5:1,3a:f 2e54ce58116e08a1
+P E d18d1c 2b0 1:200,2:12d0,5:1,6:1,4b:10401 2f11a91da75625a9
+P E d73c6c 1f0 1:200,5:1,6:1,4b:10401 3092aa35943298ce
+P M 65edba0 150 5:1 30dd17d0746464a3
+P E d6336c 180 1:200,5:1,6:1,4b:10401 32c747db59a3c46d
+V E ce68ac 270 1:101,2:b5 3356d3dddf44d906
+V E 8e7c0c 30 1:7,2:b5 359ad3edeee73588
+V E 909b3c 1c0 1:30f,2:b5 38f05ca7d1e88b0f
+P E d1ae8c 20 5:1 39a195f99f28ac09
+P E d2341c 50 1:200,5:1 3b065afef0b442c4
+P E d1ab7c 10 0:40,1:200,5:1,6:1,4b:10401 3b14d858f2a7e26e
+P M 65f2120 a20 0:40,5:1,6:1,3d:10101 3c5e1d7b3b98b967
+P M 65ee820 1e0 0:40,5:1 3c6c230396189995
+V M 65f70a0 290 0:1,1:3f05,2:b5 3ee8d91728693403
+P E d0a24c 1a0 1:200,5:1,6:1,4b:10401 3f63624fa0b07d64
+P M 65eca20 290 3:10000,5:1 40c8cb5a656c3b32
+P E d1ab7c 10 0:40,3:10000,5:1 42a0057b1a426570
+P E d7cb3c 190 0:40,1:200,5:1,6:1,4b:10401 45fef4e70b79e043
+P M 65f4ea0 80 5:1 4827ab20f3aef947
+V E 969cac 30 1:ffff,2:b5 492647c35090d96a
+V M 65fc9a0 60 0:1,1:109,2:b5 494bd119877f5f32
+P E d10b3c 420 1:200,4:7,5:1,6:1,38:f00,4b:10401 49724f74f97e2949
+P E d61cec 190 5:1,6:1,4b:10401 4a5bb4ed82f8a8dc
+P E d236dc 40 4:5,5:1 4f51b7ec8f2475a9
+P E d6805c 320 1:200,5:1,6:1,4b:10401 4fc45b8f39df3d59
+V M 65f8b20 140 0:1,1:f05,2:b5 514e0c48bbe807a9
+P E e4600c 570 1:200,5:1,6:1,3a:f,4b:10401 53aa759e3808c2d7
+P E d6336c 180 5:1 5585ec4a032de20e
+V E 8ee5ac 150 1:101,2:b5 56ea0f5c40f0cbf5
+P E d1026c 310 1:200,4:7,5:1,6:1,38:f00,4b:10401 596f6c89ebd41883
+P E d1b93c 110 1:200,5:1,6:1,4b:10401 5993903f29b7a8b5
+P E fa332c 4a0 1:200,5:1,6:1,3a:f,4b:10401 5b97eeaf7ddd31fa
+P E e9745c 550 1:200,5:1,6:1,3a:f,4b:10401 5df07a40442ba030
+V E 8dd31c 220 1:30f,2:b5 5e1cbf0845f4f373
+P E f92b3c 5f0 5:1,3a:f 63d54d30d2a17ac1
+V M 65f6a20 a0 1:109,2:b5 64037fd738323784
+P E e9a08c 510 1:200,5:1,6:1,3a:f,4b:10401 643a18a83ab414a5
+V E a3c07c a0 1:101,2:b5 64f9fbc632c2a18a
+P E d1120c 160 2:12d0,5:1 655eff234bd34d2e
+V M 65f63a0 50 1:9,2:b5 664def2e97192f98
+P E e3887c 670 5:1,6:1,3a:f000f,4b:10401 66fe3b769ee4b499
+V E a056ec 150 1:305,2:b5 6773466f964d5687
+V M 65fd7a0 340 1:101,2:b5 67c487500afd6adf
+V M 65fc520 60 1:109,2:b5 690e62200f14465e
+V E bc86bc 150 1:107,2:b5 6ba1e2ed669e1c7b
+P M 65f4a20 20 0:40,5:1 6d6f8d06c2a32ee5
+P E d08f3c 500 0:40,1:200,5:1 6e71ee2bc2b59217
+V M 65f81a0 190 1:3ff,2:b5 6e8c4ee67eaa7523
+V M 65f96a0 1e0 0:1,1:3ff,2:b5 70cdd7980da0c353
+P E e295ec 610 1:200,5:1,3a:f000f 71860278e7adae29
+P E fcd44c 580 1:200,5:1,6:1,7:1,3a:f,4b:10401 719f645c629ca311
+V M 65f7f20 120 1:701,2:b5 72e46f0a36614a93
+P E e2cf1c 720 1:200,5:1,6:1,3a:f000f,4b:10401 74be37628cf92a36
+P E e02cdc 1a0 1:200,5:1 76dc9f2eae00ca27
+P E d89e8c 140 1:200,5:1 78d288178c66cd23
+V M 65f95a0 80 0:1,1:1,2:b5 79007a5d90524e5b
+P M 65f5020 340 0:40,3:10000,5:1 7a7d971a941a56be
+V M 65f70a0 290 1:3f05,2:b5 7aa962c2ce5d519b
+P E e936dc 540 1:200,5:1,6:1,7:1,3a:f,4b:10401 7b3b907bd600ad97
+P E e70c0c 5c0 1:200,5:1,3a:f 7b871de39e9a6345
+P E e75e7c 5e0 1:200,5:1,6:1,3a:f,4b:10401 7dbf7c3d53bc0d24
+P M 65efb20 30 0:40,5:1 7dfb63cb00640a18
+V E a7174c 110 1:301,2:b5 7e7f8e6353622446
+P E d1ae8c 20 1:200,4:5,5:1,6:1,4b:10401 7ebf8a1c2959a626
+P E e30a8c 680 1:200,5:1,6:1,3a:f000f,4b:10401 7f5ef95632d4c52d
+P E e48e2c 510 1:200,5:1,6:1,3a:f,4b:10401 7fb92d2974880467
+P E e936dc 540 1:200,5:1,6:1,3a:f,4b:10401 80468cd083cd7e6c
+V M 65f6ca0 2b0 0:1,1:3ff,2:b5 83bff68220f8b87b
+V E 99c9ec 60 1:7,2:b5 8473771092491ed3
+P E e8d3ec 4e0 1:200,5:1,6:1,3a:f,4b:10401 84a5d54d84a94cb4
+P E f9b5fc 5e0 1:200,5:1,6:1,7:1,3a:f,4b:10401 85ece8f1c7ccc0f4
+P E e3da7c 550 1:200,5:1,6:1,3a:f,4b:10401 8666a9923af2a5ac
+V M 65f6a20 a0 0:1,1:109,2:b5 86eead073844d88c
+P M 65f38a0 190 5:1 8782050351c7c242
+P E d115bc 40 1:200,5:1,6:1,4b:10401 8869d58665b731a9
+P M 65f56a0 70 0:40,5:1 889102e0f9531b47
+P M 65f4fa0 30 3:10000,5:1 8a27b3c4f799b0ba
+V M 65f95a0 80 1:1,2:b5 8a45ff4072ff3db3
+P E e4204c 530 1:200,5:1,6:1,3a:f,4b:10401 8ac63b126a928e43
+P M 65f4220 10 5:1 8bf75ade109101ca
+P E d0a7bc d10 1:200,5:1,6:1,4b:10401 8c53b2281c2662d3
+P E d236dc 40 1:200,5:1,6:1,4b:10401 8d6cc7eed0492249
+P E e0934c 240 1:200,5:1,6:1,4b:10401 8f046b87f3af0cc7
+P M 65f56a0 70 0:40,1:4,5:1 8f566c35f8c39b58
+V E 94074c f0 1:3,2:b5 8fc6d9a2580bfe32
+V E 9c204c 40 1:1,2:b5 91f2f5a2a96e2e1e
+P E d0bcfc 150 1:200,2:1168,5:1,6:1,4b:10401 92f53e52b51c4a27
+P E d1ae8c 20 1:200,5:1,6:1,4b:10401 937c4a92de53066e
+P E d2e6cc 220 5:1 96f0663f81e0bc1f
+V M 65fbb20 190 0:1,1:83,2:b5 97306cac657ac48b
+P E d60e8c 160 1:200,5:1 9742090cb1ae9dc0
+V M 65f81a0 190 0:1,1:3ff,2:b5 9970e4712ef080eb
+P E e3ebec 590 5:1,6:1,3a:f,4b:10401 99fec26b2f61098c
+P E d898ec 160 5:1 9bf86905740df926
+V E b76d3c 1a0 1:10f,2:b5 9d495cc6bbea3cc8
+V E 8e779c 130 1:ffff,2:b5 9ef18e7695aad0fb
+V E a5000c c0 1:303,2:b5 a0789b46cd4213ae
+V M 65f8b20 140 1:f05,2:b5 a09ed8266036bed1
+V M 65f7da0 90 0:1,1:109,2:b5 a308db8adc171ea5
+V E cfaf3c 140 1:101,2:b5 a375e785a8b3482c
+V M 65fbda0 680 0:1,1:83,2:b5 a632d3bf5f78dd82
+P E e82d2c 640 1:200,5:1,6:1,3a:f000f,4b:10401 a66629f860285efb
+V M 65f8da0 310 0:1,1:3ff,2:b5 a82b9447c347c226
+V M 65f6920 60 1:109,2:b5 a9c31a12946ab4df
+P E e7cf3c 620 1:200,5:1,6:1,3a:f000f,4b:10401 aa619439c7f1ce76
+V E 902dac 210 1:10f,2:b5 ab2da5fb490cbe6c
+P E e3887c 670 1:200,5:1,3a:f abe554e324d8b56d
+V M 65fa1a0 c0 0:1,1:ffff,2:b5 ac0f3df63985fde9
+V M 65f7f20 120 0:1,1:701,2:b5 ad0aa0bd4de50f0b
+V M 65f9220 f0 0:1,1:1ff,2:b5 ad20b12502ac1313
+P E e9044c 590 1:200,5:1,6:1,7:1,3a:f,4b:10401 ad43f5b4bab342fd
+P E e4600c 570 5:1,6:1,3a:f,4b:10401 ada2571d7d846690
+P E e4bdac 1e0 5:1 afc5db9fa1451245
+V E 9a004c b0 1:7,2:b5 b048b04becb73903
+P E d8a45c 190 1:200,5:1,6:1,4b:10401 b29a76af513f6fab
+P E d743dc 230 1:200,5:1,6:1,4b:10401 b30aa63bbcae7c80
+P E e9044c 590 1:200,5:1,6:1,3a:f,4b:10401 b3a4e20e58836878
+P M 65f4ba0 80 5:1 b48c02fc390e33a4
+P M 65eefa0 90 0:40,2:12d0,5:1 b586e4a82fe16dcf
+P E d8781c 100 1:200,5:1 b607f0948157648b
+P E e3b99c 4e0 1:200,5:1,3a:f b75d0a57aa105a16
+P E f9a60c 5b0 1:200,5:1,6:1,3a:f,4b:10401 b7e208b31a9a93ad
+P E d1f0bc 20 5:1 b7ebb85a14304602
+V E a99a7c 140 1:101,2:b5 b85c306476966fc4
+P E e4204c 530 1:200,5:1,6:1,7:1,3a:f,4b:10401 b8ac991463289c70
+P E d892cc 1d0 1:200,5:1,6:1,4b:10401 b8f71790fc3f66ee
+P E 100f1ac 430 1:200,5:1,6:1,4b:10401 b95a5664cab97050
+P E fcd44c 580 5:1,6:1,3a:f,4b:10401 ba0d626230ac2dcd
+P E e2bb4c 6b0 1:200,5:1,6:1,3a:f000f,4b:10401 bab25184b50b7c4c
+P E e2a83c 640 1:200,5:1,6:1,3a:f000f,4b:10401 bc4d53c58fd2b420
+V M 65f6ba0 60 0:1,1:109,2:b5 bcc23013c70abfd4
+P M 65ee2a0 180 1:4,5:1 be77eedf2f73b42a
+P E 103c92c 4a0 1:200,5:1,6:1,4b:10401 beba49f8eb214d9f
+V E acf94c 130 1:105,2:b5 bec8eec47872925c
+P M 65f55a0 70 0:4e,1:4,5:1 bf66c02a6a577e2f
+V M 65f64a0 130 1:3f01,2:b5 c091cea11ee64692
+P E fc52cc 4e0 5:1,6:1,3a:f,4b:10401 c0c8753ab1621900
+V M 65fc520 60 0:1,1:109,2:b5 c0c8c975d3c0ac56
+P E e4bdac 1e0 1:200,5:1,6:1,4b:10401 c2084149bbbed306
+P E d6d46c 360 1:200,5:1,6:1,4b:10401 c22c5decb5a70de6
+V M 65f6ca0 2b0 1:3ff,2:b5 c3a24897b157da13
+V E a42acc b0 1:301,2:b5 c3a974d727646bd6
+P E e30a8c 680 1:200,5:1,6:1,7:1,3a:f000f,4b:10401 c3cdf62c3f92ff40
+V M 65fc8a0 50 1:9,2:b5 c4c266a4de9c150a
+P E e3ebec 590 5:1,6:1,7:1,3a:f,4b:10401 c7a4fb2bff57a45d
+P E fa332c 4a0 5:1,3a:f c7b2768b66b88725
+P E d08aec f0 1:200,5:1 c815bf78e78a7e97
+V E be39bc 180 1:105,2:b5 c89ccc36eceef20b
+P E d6805c 320 5:1 c99d2c3b2b81f88a
+P E 100f1ac 430 1:200,5:1,6:1,7:1,4b:10401 ca73f62a7a200c0b
+P E d0b6bc 3c0 1:200,2:12d0,5:1,6:1,4b:10401 caa6497b3e6bbedf
+P E d0a24c 1a0 5:1,38:f00 cafa01fcd773cc44
+V M 65f6ba0 60 1:109,2:b5 cb4b3f0baefc169c
+V M 65fae20 2a0 0:1,1:387,2:b5 cbd520c22cd463b1
+P M 65ecda0 60 0:40,5:1 cc0ea1cb2dcc5966
+V E a99a6c 150 1:103,2:b5 cc365dfe1979c02c
+P E e3da7c 550 5:1,6:1,3a:f,4b:10401 cd3b0cefdf524e5f
+P E 105c18c 440 1:200,5:1,6:1,4b:10401 d0b27543cd20bf51
+P E f6f32c 510 1:200,5:1,6:1,3a:f,4b:10401 d28500a29649809d
+V E b5573c 110 1:ffff,2:b5 d3d96353f82599c4
+V E 94763c 1e0 1:71f,2:b5 d3fca2365c27fe82
+P E d884cc 1a0 1:200,5:1,6:1,4b:10401 d5a766c763777505
+V E 8cfa0c 150 1:301,2:b5 d63024a40bea94a6
+V E 95c0dc 1e0 1:10f,2:b5 d69f4e440c3bf648
+V E bc86cc 140 1:105,2:b5 d83a0f54b789b9a3
+V M 65f96a0 1e0 1:3ff,2:b5 d8d9b4bd53f93eab
+P E feb01c 420 1:200,5:1,6:1,4b:10401 da3d6b0d13b75cbb
+P M 65efc20 310 0:40,3:10000,5:1 dbde12837a7d1877
+P E fec70c 420 1:200,5:1,6:1,4b:10401 dc2d89e760d7fbaf
+P E d09afc 1b0 0:40,1:200,5:1 dc374555bc0ee9a4
+P E d1b28c 70 1:200,5:1,6:1,4b:10401 dc682dea26386c66
+P E fc44bc 4b0 1:200,5:1,6:1,3a:f,4b:10401 dd1b446d304fa22b
+P E e8e36c 4e0 1:200,5:1,6:1,3a:f,4b:10401 dde9044d349b0bd5
+P M 65f1ca0 40 0:40,5:1 de08fd334ccf7638
+P M 65f2120 a20 0:40,1:4,5:1,6:1,7:1,3d:10101 df4153ee33c1f0dd
+P E dbcbdc 3d0 0:40,1:200,2:12d0,5:1,6:1,3a:f,4b:10401 df94d623a6798830
+P E e2cf1c 720 1:200,5:1,6:1,7:1,3a:f000f,4b:10401 e10799a05b7c0275
+P E d1949c 2e0 1:200,2:12d0,5:1,6:1,4b:10401 e6296aa04c0cb54d
+P E d7ac8c 140 0:40,1:200,5:1,6:1,4b:10401 e77e3d56444cd625
+V M 65f7b20 60 1:101,2:b5 e7fcf8d5bed238cb
+V M 65f9b20 e0 0:1,1:17f,2:b5 e85a4dfa4ebe78b1
+V E 99943c 50 1:3,2:b5 e960733b93985596
+P E d0b6bc 3c0 2:12d0,5:1 e96f7c5bfbe90806
+P E f91bec 5b0 1:200,5:1,6:1,3a:f,4b:10401 ec0c6777c78d6863
+P E f92b3c 5f0 1:200,5:1,6:1,3a:f,4b:10401 eccf99a4110071be
+P M 65ee020 180 5:1 ed78680c862c98ba
+P E d61cec 190 1:200,5:1,6:1,4b:10401 edda4b95c7b0dccd
+P M 65f55a0 70 0:4e,5:1 ee5ecb137721e6f2
+P E d10b3c 420 1:200,5:1,6:1,38:f00,4b:10401 f0a684de04d0f37f
+P E fa409c 4e0 1:200,5:1,3a:f f0a789604d69909f
+P E 100f1ac 430 5:1,6:1,4b:10401 f1de9992d1ea84eb
+P E e8a53c 620 1:200,5:1,6:1,3a:f000f,4b:10401 f391af109a4f32d1
+P E d23a4c 80 1:200,5:1,6:1,4b:10401 f62f99af5557036e
+P E fa409c 4e0 5:1,3a:f f63dc5aacf152964
+V M 65fd7a0 340 0:1,1:101,2:b5 f75f87b53dfd89e7
+V M 65f7da0 90 1:109,2:b5 f760a211b2c42c8d
+P E d23a4c 80 5:1 f78afa70c4e8ef2b
+V M 65f9220 f0 1:1ff,2:b5 f7b4be77be16311b
+P M 65f2120 a20 0:40,1:4,5:1,6:1,3d:10101 f85c2f8aaebcd600
+V M 65fa1a0 c0 1:ffff,2:b5 f915099a2d234791
+P E fcd44c 580 1:200,5:1,6:1,3a:f,4b:10401 f942ed2310ef2f12
+V M 65f74a0 240 0:1,1:3ff,2:b5 f9a3a8d6d28d68d2
+V E a7ed9c b0 1:103,2:b5 f9c27ca6ce9b95d2
+P E fcc51c 540 1:200,5:1,6:1,3a:f,4b:10401 faef6184ce7487ea
+P E d1949c 2e0 2:12d0,5:1 fb08efb657eeb304
+V E 94e4fc 240 1:71f,2:b5 fbbb213a3a5ea125
+V M 65f7b20 60 0:1,1:101,2:b5 fcb3f5ef065c8503
+V M 65f9d20 d0 1:1,2:b5 fce00a855854d560
+P E e3ebec 590 1:200,5:1,6:1,7:1,3a:f,4b:10401 fe89e4414185976a
+T ps 2900652025f83663 957
+#version 430
+
+struct PSIn
+{
+    vec4 pos;
+    vec4 col0;
+    vec4 col1;
+    vec4 fog;
+    vec4 t0;
+    vec4 t1;
+    vec4 t2;
+    vec4 t3;
+    vec4 t4;
+    vec4 t5;
+    vec4 t6;
+    vec4 t7;
+};
+
+layout(location = 10) in vec4 v10;
+layout(location = 11) in vec4 v11;
+layout(location = 13) in vec4 v13;
+layout(location = 0) in vec4 v0;
+layout(location = 1) in vec4 v1;
+layout(location = 2) in vec4 v2;
+layout(location = 3) in vec4 v3;
+layout(location = 4) in vec4 v4;
+layout(location = 5) in vec4 v5;
+layout(location = 6) in vec4 v6;
+layout(location = 7) in vec4 v7;
+layout(location = 0) out vec4 _entryPointOutput;
+
+vec4 _main(PSIn i)
+{
+    return vec4(i.col0.xyz, 1.0);
+}
+
+void main()
+{
+    PSIn i;
+    i.pos = gl_FragCoord;
+    i.col0 = v10;
+    i.col1 = v11;
+    i.fog = v13;
+    i.t0 = v0;
+    i.t1 = v1;
+    i.t2 = v2;
+    i.t3 = v3;
+    i.t4 = v4;
+    i.t5 = v5;
+    i.t6 = v6;
+    i.t7 = v7;
+    PSIn param = i;
+    _entryPointOutput = _main(param);
+}
+
+
+T ps 3360beb519728315 615
+//@T 0 0 -1 2
+//@T 1 1 -1 2
+#version 430
+
+layout(binding = 0) uniform sampler2D tex0;
+layout(binding = 1) uniform usampler2D tex1;
+
+layout(location = 0) out vec4 _entryPointOutput;
+
+vec4 _main(vec4 pos)
+{
+    ivec3 p = ivec3(ivec2(pos.xy), 0);
+    uint d = uint(roundEven(clamp(texelFetch(tex0, p.xy, p.z).x, 0.0, 1.0) * 16777215.0));
+    uint s = uvec2(texelFetch(tex1, p.xy, p.z).xy).y;
+    return vec4(float((d >> uint(8)) & 255u), float(d & 255u), float(s & 255u), float(d >> uint(16))) / vec4(255.0);
+}
+
+void main()
+{
+    vec4 pos = gl_FragCoord;
+    vec4 param = pos;
+    _entryPointOutput = _main(param);
+}
+
+
+T ps 6b35f645023e2eae 1128
+//@T 0 0 0 2
+#version 430
+
+struct PSIn
+{
+    vec4 pos;
+    vec4 col0;
+    vec4 col1;
+    vec4 fog;
+    vec4 t0;
+    vec4 t1;
+    vec4 t2;
+    vec4 t3;
+    vec4 t4;
+    vec4 t5;
+    vec4 t6;
+    vec4 t7;
+};
+
+layout(binding = 0) uniform sampler2D tex0;
+
+layout(location = 10) in vec4 v10;
+layout(location = 11) in vec4 v11;
+layout(location = 13) in vec4 v13;
+layout(location = 0) in vec4 v0;
+layout(location = 1) in vec4 v1;
+layout(location = 2) in vec4 v2;
+layout(location = 3) in vec4 v3;
+layout(location = 4) in vec4 v4;
+layout(location = 5) in vec4 v5;
+layout(location = 6) in vec4 v6;
+layout(location = 7) in vec4 v7;
+layout(location = 0) out vec4 _entryPointOutput;
+
+vec4 _main(PSIn i)
+{
+    float cov = texture(tex0, i.t0.xy).x;
+    if (cov <= 0.5)
+    {
+        discard;
+    }
+    return vec4(i.col0.xyz, 1.0);
+}
+
+void main()
+{
+    PSIn i;
+    i.pos = gl_FragCoord;
+    i.col0 = v10;
+    i.col1 = v11;
+    i.fog = v13;
+    i.t0 = v0;
+    i.t1 = v1;
+    i.t2 = v2;
+    i.t3 = v3;
+    i.t4 = v4;
+    i.t5 = v5;
+    i.t6 = v6;
+    i.t7 = v7;
+    PSIn param = i;
+    vec4 _108 = _main(param);
+    _entryPointOutput = _108;
+}
+
+
+T ps 6b806260ab8f70cb 329
+#version 430
+
+struct PSInput
+{
+    vec4 pos;
+    vec4 col;
+};
+
+layout(location = 10) in vec4 v10;
+layout(location = 0) out vec4 _entryPointOutput;
+
+vec4 _main(PSInput i)
+{
+    return i.col;
+}
+
+void main()
+{
+    PSInput i;
+    i.pos = gl_FragCoord;
+    i.col = v10;
+    PSInput param = i;
+    _entryPointOutput = _main(param);
+}
+
+
+T vs 987863dbe5c410f6 804
+//@B 0 0
+//@A 0 POSITION 0
+//@A 1 COLOR 0
+#version 430
+
+struct VSInput
+{
+    vec3 pos;
+    vec4 col;
+};
+
+struct VSOutput
+{
+    vec4 pos;
+    vec4 col;
+};
+
+layout(binding = 0, std140) uniform cb0
+{
+    vec4 mvp_col0;
+    vec4 mvp_col1;
+    vec4 mvp_col2;
+    vec4 mvp_col3;
+} _32;
+
+layout(location = 0) in vec3 i_pos;
+layout(location = 1) in vec4 i_col;
+layout(location = 10) out vec4 v10;
+
+VSOutput _main(VSInput i)
+{
+    vec4 p = vec4(i.pos, 1.0);
+    VSOutput o;
+    o.pos = (((_32.mvp_col0 * p.x) + (_32.mvp_col1 * p.y)) + (_32.mvp_col2 * p.z)) + (_32.mvp_col3 * p.w);
+    o.col = i.col;
+    return o;
+}
+
+void main()
+{
+    VSInput i;
+    i.pos = i_pos;
+    i.col = i_col;
+    VSInput param = i;
+    VSOutput flattenTemp = _main(param);
+    gl_Position = flattenTemp.pos;
+    v10 = flattenTemp.col;
+}
+
+
+T vs 98aee104d2757c1c 274
+#version 430
+
+vec4 _main(uint id)
+{
+    vec2 p = vec2(float((id << uint(1)) & 2u), float(id & 2u));
+    return vec4((p * vec2(2.0, -2.0)) + vec2(-1.0, 1.0), 0.0, 1.0);
+}
+
+void main()
+{
+    uint id = uint(gl_VertexID);
+    uint param = id;
+    gl_Position = _main(param);
+}
+
+
+T vs c5095507e31275c1 904
+//@B 0 0
+//@A 0 POSITION 0
+//@A 1 COLOR 0
+//@A 2 TEXCOORD 0
+#version 430
+
+struct VSIn
+{
+    vec3 pos;
+    vec4 col;
+    vec2 uv;
+};
+
+struct VSOut
+{
+    vec4 pos;
+    vec4 col;
+    vec2 uv;
+};
+
+layout(binding = 0, std140) uniform cb0
+{
+    vec4 c0;
+    vec4 c1;
+    vec4 c2;
+    vec4 c3;
+} _33;
+
+layout(location = 0) in vec3 i_pos;
+layout(location = 1) in vec4 i_col;
+layout(location = 2) in vec2 i_uv;
+layout(location = 10) out vec4 v10;
+layout(location = 0) out vec2 v0;
+
+VSOut _main(VSIn i)
+{
+    vec4 p = vec4(i.pos, 1.0);
+    VSOut o;
+    o.pos = (((_33.c0 * p.x) + (_33.c1 * p.y)) + (_33.c2 * p.z)) + (_33.c3 * p.w);
+    o.col = i.col;
+    o.uv = i.uv;
+    return o;
+}
+
+void main()
+{
+    VSIn i;
+    i.pos = i_pos;
+    i.col = i_col;
+    i.uv = i_uv;
+    VSIn param = i;
+    VSOut flattenTemp = _main(param);
+    gl_Position = flattenTemp.pos;
+    v10 = flattenTemp.col;
+    v0 = flattenTemp.uv;
+}
+
+
+T ps cc8b071f80c96fbb 580
+//@T 0 0 0 2
+#version 430
+
+struct PSIn
+{
+    vec4 pos;
+    vec4 col;
+    vec2 uv;
+};
+
+layout(binding = 0) uniform sampler2D tex0;
+
+layout(location = 10) in vec4 v10;
+layout(location = 0) in vec2 v0;
+layout(location = 0) out vec4 _entryPointOutput;
+
+vec4 _main(PSIn i)
+{
+    vec2 uv2 = vec2(i.uv.x * 10.0, (i.uv.y * 8.0) + 0.589999973773956298828125);
+    float cov = texture(tex0, uv2).x;
+    return vec4(i.col.xyz, i.col.w * cov);
+}
+
+void main()
+{
+    PSIn i;
+    i.pos = gl_FragCoord;
+    i.col = v10;
+    i.uv = v0;
+    PSIn param = i;
+    _entryPointOutput = _main(param);
+}
+
+

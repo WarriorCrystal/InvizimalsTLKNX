@@ -19,7 +19,7 @@ Known limits:
 
 - The game **hasn't been played from start to finish** yet. Though, all 29 levels load and draw, and battles have been tried in every arena.
 - **The Switch froze completely a few times during development** and had to be restarted by holding the power button. Every time, the port itself had raised the memory clock. It no longer does, but the cause isn't proven. Save when you can, and please report it if it happens to you.
-- **On Switch, some effects may cause a short hitch the first time they appear.** The build prepares most shaders ahead of time, not all of them. The rest are kept after their first use.
+- **On Switch, some effects may cause a short hitch the first time they appear.** The build prepares most shaders ahead of time. The rest are kept after their first use.
 - Only the European disc (**BLES00000**) works.
 
 ## Performance on Switch
@@ -110,11 +110,10 @@ The build is one PowerShell command. It downloads its own tools into this folder
    - `-Target pc` or `-Target switch`: build only one version. The default is both.
    - `-Keys C:\path\to\prod.keys`: also make the Switch NSP. The keys are read in place; that step uses a filtered temporary copy, deleted when it finishes.
    - `-Jobs 4`: how many files to compile at once. Use a lower number if the PC runs out of memory.
-   - `-SkipRecording`: leave out step 5 below. The Switch version then stutters whenever something appears for the first time.
    - `-Clean`: redo every step (the downloaded tools are kept).
 
 3. **Answer one question.** Early on, RPCS3 opens and asks whether to install the firmware. Answer **Yes**; the build closes it when it's done.
-4. Wait. The first build takes roughly half an hour on a fast 12-thread PC, plus about 2 GB of downloads and setting up the tools. Later builds skip the steps that are already done.
+4. Wait. The first build takes roughly half an hour , plus about 2 GB of downloads and setting up the tools. Later builds skip the steps that are already done.
 
 Everything the build produces is made from the game and the firmware. **Keep it to yourself; do not share it.** To remove it all, delete the folder.
 
@@ -128,7 +127,7 @@ Everything the build produces is made from the game and the firmware. **Keep it 
 2. Install `dist\switch\invizimals.nsp` (made with `-Keys`) with an NSP installer, and start the game from the Home menu. The NSP is only a small launcher, so an update of the port just needs the new files on the SD card.
 
 Without the NSP, start the Homebrew Menu by holding **R** while launching a game, not from the Album, and open `story.nro`. In that case, changing between Story and Battle Mode closes the program, and you start the other one (`battle.nro`) yourself. The NSP is the recommended way.
-
+If you want to save some storage, you may copy only the language files that match the language you've set on your Switch.
 If something fails, the error names the step, and every step writes a log to `work\`.
 
 ### What the build does
@@ -137,7 +136,7 @@ If something fails, the error names the step, and every step writes a log to `wo
 2. **Your disc and firmware** are read into `game\` and `firmware\`. RPCS3 installs the firmware into its own folder and decrypts the two programs. Everything is checked by SHA-256. The icon is made from the game's own artwork.
 3. **The recompiler** (`scripts\lift.py`) writes both programs, their SPU programs and two firmware modules as C++ and C, then rewrites the code to keep the registers in local variables.
 4. **The compilers** build it for each target.
-5. **For the Switch, the PC plays the game by itself** for about 10 to 15 minutes: every level and a battle in every arena, up to four windows at once. This records the shaders and textures each of them needs, so the console can prepare them ahead of time. Leave the windows alone while it runs.
+5. **For the Switch, the shaders are prepared.** `port\switch\shaders\recipe.txt` lists where each shader the games use lies on the disc. A small program reads them from your copy and translates them for the Switch, so the console can prepare them ahead of time.
 6. The results are put together in `dist\`. The game's files there are hard links, so they take no extra space.
 
 ## How it works
@@ -157,7 +156,7 @@ scripts/
   disc.py, check.py    reading and checking your disc
   lift.py              machine code to C, step by step
   ppu_*.py, spu_*.py   what makes the recompiled code faster
-  record.py            plays the game by itself to record shaders
+  make_recipe.py       writes the list of shaders (not part of the build)
 port/
   main.cpp             start-up, window, settings
   *_host.*, spu_*.c    native versions of some of the game's functions
